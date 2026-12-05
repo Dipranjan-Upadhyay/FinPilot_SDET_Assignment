@@ -97,7 +97,7 @@ export function reconcileTransactionRow(
   // 7. Closed account execution anomaly flag
   const onClosedFlag = account.status === 'CLOSED';
 
-  seenTxIds.add(raw.transaction_id);
+  // MUTANT M3: seenTxIds.add(raw.transaction_id);
 
   return {
     accepted: true,
