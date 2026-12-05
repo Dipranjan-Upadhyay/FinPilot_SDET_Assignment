@@ -42,15 +42,15 @@ jobs:
       - run: pnpm type-check
       - name: Unit tests (gate = all except known-defect reproductions)
         run: |
-          pnpm --filter @finpilot/api exec vitest run -t "$GATE_PATTERN" --reporter=default --reporter=junit --outputFile.junit=../../qa/reports/api-unit-junit.xml
-          pnpm --filter @finpilot/web exec vitest run -t "$GATE_PATTERN" --reporter=default --reporter=junit --outputFile.junit=../../qa/reports/web-unit-junit.xml
+          pnpm --fail-if-no-match --filter api exec vitest run -t "$GATE_PATTERN" --reporter=default --reporter=junit --outputFile.junit=../../qa/reports/api-unit-junit.xml
+          pnpm --fail-if-no-match --filter @finpilot/web exec vitest run -t "$GATE_PATTERN" --reporter=default --reporter=junit --outputFile.junit=../../qa/reports/web-unit-junit.xml
       - name: Migrate and seed
         run: pnpm db:migrate && pnpm db:seed
       - name: Existing API e2e suite (was never run in ci.yml)
-        run: pnpm --filter @finpilot/api test:e2e
+        run: pnpm --fail-if-no-match --filter api test:e2e
       - name: Start API
         run: |
-          pnpm --filter @finpilot/api build
+          pnpm --fail-if-no-match --filter api build
           (cd apps/api && nohup node dist/main > ../../qa/reports/api.log 2>&1 &)
           for i in $(seq 1 60); do curl -sf localhost:3001/api/v1/health && break; sleep 1; done
       - name: Smoke
@@ -65,7 +65,7 @@ jobs:
           psql "$DATABASE_URL" -tA -F, -f qa/oracle/assertions.sql | tee qa/reports/sql-assertions.csv
           ! awk -F, 'NF==3 && $3 != 0' qa/reports/sql-assertions.csv | grep -q .
       - name: API black-box (gate subset)
-        run: pnpm --filter @finpilot/qa exec vitest run -t "$GATE_PATTERN"
+        run: pnpm --fail-if-no-match --filter @finpilot/qa exec vitest run -t "$GATE_PATTERN"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: gate-reports, path: qa/reports, retention-days: 30 }
@@ -90,16 +90,16 @@ jobs:
       - run: pnpm db:migrate && pnpm db:seed
       - name: Start API and web
         run: |
-          pnpm --filter @finpilot/api build
+          pnpm --fail-if-no-match --filter api build
           (cd apps/api && nohup node dist/main > ../../qa/reports/api.log 2>&1 &)
           (cd apps/web && nohup npx next dev -p 3000 > ../../qa/reports/web.log 2>&1 &)
           for i in $(seq 1 90); do curl -sf localhost:3000/login > /dev/null && break; sleep 2; done
       - name: Full API suite incl. defect reproductions
-        run: pnpm --filter @finpilot/qa test:api
+        run: pnpm --fail-if-no-match --filter @finpilot/qa test:api
       - name: UI E2E (Playwright)
         run: |
-          pnpm --filter @finpilot/qa exec playwright install --with-deps chromium
-          pnpm --filter @finpilot/qa reset-db && pnpm --filter @finpilot/qa test:ui
+          pnpm --fail-if-no-match --filter @finpilot/qa exec playwright install --with-deps chromium
+          pnpm --fail-if-no-match --filter @finpilot/qa reset-db && pnpm --fail-if-no-match --filter @finpilot/qa test:ui
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: known-defect-reports, path: qa/reports, retention-days: 30 }

@@ -11,10 +11,10 @@ step "install (frozen lockfile)" pnpm install --frozen-lockfile
 step "build shared" pnpm --filter @finpilot/shared build
 step "lint" pnpm lint
 step "type-check" pnpm type-check
-step "unit api (gate)" pnpm --filter @finpilot/api exec vitest run -t "$P"
-step "unit web (gate)" pnpm --filter @finpilot/web exec vitest run -t "$P"
+step "unit api (gate)" pnpm --fail-if-no-match --filter api exec vitest run -t "$P"
+step "unit web (gate)" pnpm --fail-if-no-match --filter @finpilot/web exec vitest run -t "$P"
 step "reset + migrate + seed" bash qa/scripts/reset-db.sh
-step "existing api e2e" pnpm --filter @finpilot/api test:e2e
+step "existing api e2e" pnpm --fail-if-no-match --filter api test:e2e
 step "build + start api" restart_api
 step "smoke" bash -c "curl -sf localhost:3001/api/v1/health && curl -sf -X POST localhost:3001/api/v1/auth/login -H 'content-type: application/json' -d '{\"email\":\"viewer@finpilot.test\",\"password\":\"Viewer#2026\"}' >/dev/null"
 step "oracle fixture" python3 qa/oracle/oracle.py fixture
