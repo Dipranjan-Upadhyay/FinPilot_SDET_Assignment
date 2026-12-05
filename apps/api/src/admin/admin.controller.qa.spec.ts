@@ -5,8 +5,8 @@
 import 'reflect-metadata';
 import { describe, it, expect } from 'vitest';
 import { Reflector } from '@nestjs/core';
-import { AdminController } from './admin.controller';
-import { ROLES_KEY } from '../auth/decorators/roles.decorator';
+import { AdminController } from './admin.controller.js';
+import { ROLES_KEY } from '../auth/decorators/roles.decorator.js';
 
 const reflector = new Reflector();
 const handlers = Object.getOwnPropertyNames(AdminController.prototype).filter((m) => m !== 'constructor');

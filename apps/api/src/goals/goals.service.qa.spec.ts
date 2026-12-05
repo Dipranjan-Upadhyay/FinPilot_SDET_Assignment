@@ -4,7 +4,7 @@
  * and the DB boundary is irrelevant to it.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { GoalsService } from './goals.service';
+import { GoalsService } from './goals.service.js';
 
 const svc = new GoalsService({} as any);
 const map = (o: Partial<Record<string, any>>) => (svc as any).mapGoal({

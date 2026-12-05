@@ -64,10 +64,10 @@ describe('UI-DATE overdue / relative dates use the same "today" as the API', () 
 
 describe('UI-FMT formatting never shows NaN/Infinity', () => {
   it.each([[null], [undefined], [Number.NaN], [Infinity]])('UI-FMT-01 inr(%s) is a safe placeholder', (v) => {
-    expect(inr(v as any)).not.toMatch(/NaN|Infinity/);
+    expect(inr(v as number | null | undefined)).not.toMatch(/NaN|Infinity/);
   });
   it.each([[null], [Number.NaN]])('UI-FMT-02 pct(%s) is a safe placeholder', (v) => {
-    expect(pct(v as any)).not.toMatch(/NaN|Infinity/);
+    expect(pct(v as number | null)).not.toMatch(/NaN|Infinity/);
   });
   it('UI-FMT-03 INR uses Indian grouping and 2 decimals', () => {
     expect(inr(1234567.891)).toMatch(/12,34,567\.89/);
@@ -81,9 +81,9 @@ describe('UI-PROXY gateway error contract', () => {
   const orig = global.fetch;
   afterEach(() => { global.fetch = orig; });
   it('UI-PROXY-01 [DEF-014] backend unreachable gives 502 with a user-meaningful message', async () => {
-    global.fetch = vi.fn().mockRejectedValue(new TypeError('fetch failed')) as any;
+    global.fetch = vi.fn().mockRejectedValue(new TypeError('fetch failed')) as unknown as typeof fetch;
     const req = new NextRequest('http://localhost:3000/api/v1/customers', { headers: { cookie: 'finpilot_token=x' } });
-    const res = await GET(req, { params: Promise.resolve({ path: ['v1', 'customers'] }) } as any);
+    const res = await GET(req, { params: Promise.resolve({ path: ['v1', 'customers'] }) } as unknown as Parameters<typeof GET>[1]);
     expect(res.status).toBe(502);
     const body = await res.json();
     expect(body.message).not.toBe('test');

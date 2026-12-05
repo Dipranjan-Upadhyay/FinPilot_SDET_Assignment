@@ -4,7 +4,7 @@
  * [DEF-xxx] tests reproduce open defects and fail until fixed.
  */
 import { describe, it, expect } from 'vitest';
-import { reconcileTransactionRow } from './anomaly-rules';
+import { reconcileTransactionRow } from './anomaly-rules.js';
 
 const REF = '2026-09-18';
 const instruments = () => new Set(['I0001', 'I0014']);
