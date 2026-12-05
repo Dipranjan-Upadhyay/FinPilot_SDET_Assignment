@@ -6,7 +6,11 @@
   "scripts": {
     "reset-db": "bash scripts/reset-db.sh",
     "test:api": "vitest run --config vitest.config.ts",
-    "test:oracle": "python3 ../../submission/05_Data_and_Finance/oracle.py fixture"
+    "test:oracle": "python3 oracle/oracle.py fixture",
+    "test:sql": "psql \"${DATABASE_URL:-postgresql://finpilot:finpilot@localhost:5432/finpilot}\" -f oracle/assertions.sql",
+    "test:ui": "playwright test",
+    "test:gate": "vitest run --config vitest.config.ts -t \"^(?!.*\\[DEF-).*$\"",
+    "perf:steady": "node perf/load.mjs steady 60 1.5"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

@@ -15,14 +15,19 @@ describe('Concurrency', () => {
     expect(codes.filter((c) => c === 201)).toHaveLength(10);
     expect(new Set(res.map((r) => r.body.goalId)).size).toBe(10);
   });
-  it('API-CON-02 [DEF-007] 3 parallel imports all succeed with distinct batch ids', async () => {
-    const res = await Promise.all([1, 2, 3].map((i) => {
-      const p = uid() + i;
-      return call('/admin/imports/transactions', { method: 'POST', token: a,
-        body: csvFile(`par${i}.csv`, `${HEADER}\n${p},A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED`) });
-    }));
-    expect(res.map((r) => r.status)).toEqual([201, 201, 201]);
-    expect(new Set(res.map((r) => r.body.batchId)).size).toBe(3);
+  it('API-CON-02 [DEF-007] 5 rounds x 3 parallel imports all succeed with distinct batch ids', async () => {
+    // The batch-id race is probabilistic (~1 in 3 requests per round observed); 5 rounds make detection reliable.
+    const codes: number[] = []; const ids = new Set<string>();
+    for (let round = 0; round < 5; round++) {
+      const res = await Promise.all([1, 2, 3].map((i) => {
+        const p = uid() + round + i;
+        return call('/admin/imports/transactions', { method: 'POST', token: a,
+          body: csvFile(`par${round}${i}.csv`, `${HEADER}\n${p},A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED`) });
+      }));
+      res.forEach((r) => { codes.push(r.status); if (r.body?.batchId) ids.add(r.body.batchId); });
+    }
+    expect(codes.filter((c) => c !== 201)).toEqual([]);
+    expect(ids.size).toBe(15);
   });
   it('API-CON-03 same transaction id in 2 parallel imports is persisted exactly once', async () => {
     const id = uid();
