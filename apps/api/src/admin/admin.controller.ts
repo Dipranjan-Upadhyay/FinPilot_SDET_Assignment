@@ -31,7 +31,7 @@ import { AdminService, type UploadedCsvFile } from './admin.service.js';
 @ApiBearerAuth()
 @ApiTags('Admin')
 @Controller('admin')
-@Roles('ADMIN')
+// MUTANT M2: @Roles('ADMIN')
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
