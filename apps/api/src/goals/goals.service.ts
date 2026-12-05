@@ -29,7 +29,7 @@ export class GoalsService {
     const target = parseFloat(r.targetAmount) || 0;
     const funded = parseFloat(r.currentFundedAmount) || 0;
     const fundedPct =
-      target > 0 ? Number(((funded / target) * 100).toFixed(1)) : 0;
+      target > 0 ? Number(((funded / target) * 100).toFixed(2)) : 0;
     const isOverdue = r.targetDate < today && funded < target;
 
     return {
