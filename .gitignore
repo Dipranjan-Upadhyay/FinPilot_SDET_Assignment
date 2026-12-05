@@ -37,3 +37,6 @@ coverage/
 # pnpm
 .pnpm-store/
 
+
+# QA run outputs (packaged separately in the evidence ZIP)
+qa/reports/

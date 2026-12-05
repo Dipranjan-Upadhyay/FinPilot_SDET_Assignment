@@ -1,0 +1,15 @@
+{
+  "name": "@finpilot/qa",
+  "private": true,
+  "type": "module",
+  "description": "Independent black-box QA suites for FinPilot (no imports from app code).",
+  "scripts": {
+    "reset-db": "bash scripts/reset-db.sh",
+    "test:api": "vitest run --config vitest.config.ts",
+    "test:oracle": "python3 ../../submission/05_Data_and_Finance/oracle.py fixture"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "vitest": "^4.1.0"
+  }
+}

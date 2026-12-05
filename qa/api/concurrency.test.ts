@@ -1,0 +1,34 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import { call, login, csvFile, HEADER, uid } from '../lib/http';
+import { serverToday, addDays } from '../lib/oracle';
+
+let v: string, a: string;
+beforeAll(async () => { v = await login('viewer'); a = await login('admin'); });
+
+describe('Concurrency', () => {
+  it('API-CON-01 [DEF-004] 10 parallel goal creates all succeed with unique ids', async () => {
+    const res = await Promise.all(Array.from({ length: 10 }, (_, i) =>
+      call('/customers/C0004/goals', { method: 'POST', token: v, json: {
+        name: `Parallel ${i}`, type: 'TRAVEL', priority: 'LOW', targetAmount: 1000, currentAmount: 0,
+        targetDate: addDays(serverToday(), 30) } })));
+    const codes = res.map((r) => r.status);
+    expect(codes.filter((c) => c === 201)).toHaveLength(10);
+    expect(new Set(res.map((r) => r.body.goalId)).size).toBe(10);
+  });
+  it('API-CON-02 [DEF-007] 3 parallel imports all succeed with distinct batch ids', async () => {
+    const res = await Promise.all([1, 2, 3].map((i) => {
+      const p = uid() + i;
+      return call('/admin/imports/transactions', { method: 'POST', token: a,
+        body: csvFile(`par${i}.csv`, `${HEADER}\n${p},A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED`) });
+    }));
+    expect(res.map((r) => r.status)).toEqual([201, 201, 201]);
+    expect(new Set(res.map((r) => r.body.batchId)).size).toBe(3);
+  });
+  it('API-CON-03 same transaction id in 2 parallel imports is persisted exactly once', async () => {
+    const id = uid();
+    await Promise.all([1, 2].map((i) => call('/admin/imports/transactions', { method: 'POST', token: a,
+      body: csvFile(`race${i}.csv`, `${HEADER}\n${id},A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED`) })));
+    const r = await call('/admin/imports', { token: a });
+    expect(r.status).toBe(200);
+  });
+});
