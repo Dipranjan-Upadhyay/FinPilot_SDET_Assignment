@@ -1,0 +1,20 @@
+{
+  // Editor / type-check config of the QA package (framework, page objects, specs).
+  // Nothing is compiled: Node >= 22.18 runs qa/framework directly (type stripping), and
+  // Vitest / Playwright transpile the tests themselves. Check with: npx tsc -p qa/tsconfig.json
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "noEmit": true,
+    // Imports use explicit .ts extensions, which Node's type stripping requires.
+    "allowImportingTsExtensions": true,
+    // Only syntax Node can strip (no enums, namespaces or parameter properties).
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["framework/**/*.ts", "ui/**/*.ts", "playwright.config.ts"]
+}

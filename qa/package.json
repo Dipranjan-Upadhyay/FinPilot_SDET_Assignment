@@ -10,10 +10,19 @@
     "test:sql": "psql -d \"${DATABASE_URL:-postgresql://finpilot:finpilot@localhost:5432/finpilot}\" -f oracle/assertions.sql",
     "test:ui": "playwright test",
     "test:gate": "vitest run --config vitest.config.ts -t \"^(?!.*\\[DEF-).*$\"",
-    "perf:steady": "node perf/load.mjs steady 60 1.5"
+    "perf:steady": "node perf/load.mjs steady 60 1.5",
+    "suite": "node framework/run.ts",
+    "suite:list": "node framework/run.ts --list",
+    "suite:gate": "node framework/run.ts --group gate",
+    "suite:ui": "node framework/run.ts --group ui",
+    "test:framework": "node --test framework/__tests__/BaseSuite.test.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
+    "@types/node": "^24.0.0",
     "vitest": "^4.1.0"
   }
 }

@@ -214,6 +214,16 @@ docker compose down
 docker compose down -v
 ```
 
+### Running the Whole QA Suite with One Command
+
+[`qa/framework`](qa/framework/README.md) runs every QA stage as one dependent, sequential suite (TestNG-style `dependsOn`, groups, retries, timeouts, teardown). The stages are: host the stack (Docker or local), reset/migrate/seed, lint/types, unit, API, SQL, oracle, Playwright UI (page-object model), performance and log collection. It needs Node >= 22.18 and no build step:
+
+```bash
+node qa/framework/run.ts --list           # show the step plan
+node qa/framework/run.ts                  # full run, stack in Docker Compose
+node qa/framework/run.ts --mode local --group gate
+```
+
 ### Running the QA Suite in Docker
 
 The QA suite has its own image ([`qa/Dockerfile`](qa/Dockerfile)). It bundles Node 22, pnpm, Python 3, `psql` and Playwright Chromium, so a fresh clone needs only Docker. It runs the same steps as [`.github/workflows/qa.yml`](.github/workflows/qa.yml) against the `postgres`, `api` and `web` containers. The `qa` service is behind a Compose profile, so a plain `docker compose up` does not start it.

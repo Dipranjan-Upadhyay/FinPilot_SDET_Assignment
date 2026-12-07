@@ -3,9 +3,12 @@ import { call, login, csvFile, HEADER, uid } from '../lib/http';
 import { execFileSync } from 'node:child_process';
 import { logStep } from '../lib/log';
 
+// Options first and the URL via -d: Windows psql does not permute arguments, so anything after a
+// positional URL is ignored ("extra command-line argument ignored") and the query silently never runs.
 const sql = (q: string) => {
   logStep(`sql: ${q}`);
-  return execFileSync('psql', ['-d', process.env.DATABASE_URL ?? 'postgresql://finpilot:finpilot@localhost:5432/finpilot', '-tAc', q]).toString().trim();
+  return execFileSync('psql', ['-X', '-tAc', q, '-d', process.env.DATABASE_URL ?? 'postgresql://finpilot:finpilot@localhost:5432/finpilot'])
+    .toString().trim();
 };
 let t: string;
 const upload = (name: string, body: string) => {
