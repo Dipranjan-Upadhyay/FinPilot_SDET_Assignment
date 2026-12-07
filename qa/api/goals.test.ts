@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { call, login } from '../lib/http';
 import { serverToday, addDays } from '../lib/oracle';
+import { logStep } from '../lib/log';
 
 let t: string;
 const C = 'C0003';
@@ -9,7 +10,10 @@ const goal = (o: Record<string, unknown> = {}) => ({
   targetDate: addDays(serverToday(), 365), ...o,
 });
 const post = (body: unknown, c = C) => call(`/customers/${c}/goals`, { method: 'POST', token: t, json: body });
-beforeAll(async () => { t = await login('viewer'); });
+beforeAll(async () => {
+  logStep('Goal create - validation & boundaries: suite starting');
+  t = await login('viewer');
+});
 
 describe('Goal create - validation & boundaries', () => {
   it('API-GOAL-01 valid goal is created (201) and readable in the list with funded% = 1.00', async () => {

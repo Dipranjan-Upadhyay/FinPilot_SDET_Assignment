@@ -8,7 +8,9 @@ Usage: gen_scale.py <transactions.csv> <out.csv> [copies=9]"""
 import csv, sys
 src, out = sys.argv[1], sys.argv[2]
 k = int(sys.argv[3]) if len(sys.argv) > 3 else 9
+print(f"[gen_scale] reading {src}")
 rows = list(csv.DictReader(open(src, newline="")))
+print(f"[gen_scale] {len(rows)} source rows, cloning x{k} into {out}")
 with open(out, "w", newline="") as f:
     w = csv.DictWriter(f, fieldnames=rows[0].keys()); w.writeheader()
     for c in range(1, k + 1):

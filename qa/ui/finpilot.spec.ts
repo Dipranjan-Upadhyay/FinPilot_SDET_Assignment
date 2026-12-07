@@ -2,21 +2,25 @@ import { test, expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { logStep } from '../lib/log';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const ORACLE = path.resolve(__dirname, '../oracle/oracle.py');
 const CSV = path.resolve(__dirname, '../../db/seed/data');
+logStep('UI E2E: computing oracle snapshot once for the whole run');
 const oracle = JSON.parse(execFileSync('python3', [ORACLE, 'customers', CSV, new Date().toISOString().slice(0, 10)]).toString());
 const inrText = (v: string) => new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   .format(Math.round(Number(v) * 100) / 100);
 
 async function login(page: Page, who: 'viewer' | 'admin') {
+  logStep(`UI: logging in as ${who}`);
   const pw = who === 'viewer' ? 'Viewer#2026' : 'Admin#2026';
   await page.goto('/login');
   await page.getByLabel('Email').fill(`${who}@finpilot.test`);
   await page.getByLabel('Password').fill(pw);
   await page.locator('button[type="submit"]').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Customers' })).toBeVisible();
+  logStep(`UI: ${who} is signed in and on the Customers page`);
 }
 
 test('UI-E2E-01 viewer logs in and lands on Customers', async ({ page }) => {
@@ -106,8 +110,10 @@ test('UI-E2E-11 admin uploads a CSV and sees reconciled counts', async ({ page }
   const id = `UIE${Date.now()}`;
   const csv = 'transaction_id,account_id,instrument_id,transaction_type,trade_date,quantity,price,amount,status\n'
     + `${id}A,A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED\n${id}B,A00002,I9999,BUY,2026-08-01,1,10,10,SETTLED\n`;
+  logStep(`UI-E2E-11: uploading a 2-row CSV (1 clean row, 1 bad instrument FK as ${id}B)`);
   await page.getByLabel('CSV file').setInputFiles({ name: 'ui-e2e.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await page.locator('[data-action="run-import"]').click();
+  logStep('UI-E2E-11: import submitted, checking the reconciled summary');
   await expect(page.locator('main')).toContainText(/imported/i);
   await expect(page.locator('main')).toContainText(`${id}B`);
 });

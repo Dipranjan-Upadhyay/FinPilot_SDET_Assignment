@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { call, login } from '../lib/http';
 import { oracleCustomers, oracleFixture, serverToday } from '../lib/oracle';
+import { logStep } from '../lib/log';
 
 // Expected values come ONLY from the independent CSV oracle (qa/oracle/oracle.py).
 const INR = 0.01;   // brief: INR 0.01
@@ -11,12 +12,16 @@ const portfolios: Record<string, any> = {};
 const goals: Record<string, any[]> = {};
 
 beforeAll(async () => {
+  logStep('Finance (oracle vs API): suite starting, pulling portfolio + goals for every seeded customer');
   t = await login('viewer');
   O = oracleCustomers(serverToday());           // API derives "today" from server clock
-  for (const c of Object.keys(O)) {
+  const ids = Object.keys(O);
+  for (const [i, c] of ids.entries()) {
     portfolios[c] = (await call(`/customers/${c}/portfolio`, { token: t })).body;
     goals[c] = (await call(`/customers/${c}/goals`, { token: t })).body;
+    if ((i + 1) % 30 === 0 || i + 1 === ids.length) logStep(`fetched ${i + 1}/${ids.length} customers`);
   }
+  logStep('Finance: setup done, oracle and API responses cached for comparison');
 });
 
 const off = (exp: string, act: number | null) => (act === null ? Infinity : Math.abs(Number(exp) - act));

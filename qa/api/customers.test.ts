@@ -1,8 +1,12 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { call, login } from '../lib/http';
+import { logStep } from '../lib/log';
 
 let t: string;
-beforeAll(async () => { t = await login('viewer'); });
+beforeAll(async () => {
+  logStep('Customers, search & pagination: suite starting');
+  t = await login('viewer');
+});
 
 describe('Customers, search & pagination', () => {
   it('API-CUS-01 default page returns 20 rows and total 120 (customers.csv row count)', async () => {

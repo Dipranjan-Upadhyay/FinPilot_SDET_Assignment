@@ -1,12 +1,18 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { call, login, csvFile, HEADER, uid } from '../lib/http';
 import { serverToday, addDays } from '../lib/oracle';
+import { logStep } from '../lib/log';
 
 let v: string, a: string;
-beforeAll(async () => { v = await login('viewer'); a = await login('admin'); });
+beforeAll(async () => {
+  logStep('Concurrency: suite starting, logging in as viewer and admin');
+  v = await login('viewer');
+  a = await login('admin');
+});
 
 describe('Concurrency', () => {
   it('API-CON-01 [DEF-004] 10 parallel goal creates all succeed with unique ids', async () => {
+    logStep('API-CON-01: firing 10 concurrent goal-create requests at customer C0004');
     const res = await Promise.all(Array.from({ length: 10 }, (_, i) =>
       call('/customers/C0004/goals', { method: 'POST', token: v, json: {
         name: `Parallel ${i}`, type: 'TRAVEL', priority: 'LOW', targetAmount: 1000, currentAmount: 0,
@@ -19,6 +25,7 @@ describe('Concurrency', () => {
     // The batch-id race is probabilistic (~1 in 3 requests per round observed); 5 rounds make detection reliable.
     const codes: number[] = []; const ids = new Set<string>();
     for (let round = 0; round < 5; round++) {
+      logStep(`API-CON-02: round ${round + 1}/5 - firing 3 concurrent imports`);
       const res = await Promise.all([1, 2, 3].map((i) => {
         const p = uid() + round + i;
         return call('/admin/imports/transactions', { method: 'POST', token: a,

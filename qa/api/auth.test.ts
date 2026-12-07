@@ -1,7 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { call, login, CREDS, ROOT } from '../lib/http';
+import { logStep } from '../lib/log';
 
 describe('Auth & authorization', () => {
+  beforeAll(() => logStep('Auth & authorization: suite starting'));
+  afterAll(() => logStep('Auth & authorization: suite done'));
+
   it('API-AUTH-01 valid viewer login returns JWT and role VIEWER', async () => {
     const r = await call('/auth/login', { method: 'POST', json: CREDS.viewer });
     expect(r.status).toBe(200);

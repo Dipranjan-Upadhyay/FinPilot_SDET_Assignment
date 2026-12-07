@@ -1,18 +1,27 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { call, login, csvFile, HEADER, uid } from '../lib/http';
 import { execFileSync } from 'node:child_process';
+import { logStep } from '../lib/log';
 
-const sql = (q: string) =>
-  execFileSync('psql', [process.env.DATABASE_URL ?? 'postgresql://finpilot:finpilot@localhost:5432/finpilot', '-tAc', q]).toString().trim();
+const sql = (q: string) => {
+  logStep(`sql: ${q}`);
+  return execFileSync('psql', ['-d', process.env.DATABASE_URL ?? 'postgresql://finpilot:finpilot@localhost:5432/finpilot', '-tAc', q]).toString().trim();
+};
 let t: string;
-const upload = (name: string, body: string) =>
-  call('/admin/imports/transactions', { method: 'POST', token: t, body: csvFile(name, body) });
+const upload = (name: string, body: string) => {
+  const rows = body.split('\n').length - 1;
+  logStep(`upload: ${name} (${rows} data row${rows === 1 ? '' : 's'})`);
+  return call('/admin/imports/transactions', { method: 'POST', token: t, body: csvFile(name, body) });
+};
 const row = (id: string, o: Partial<Record<string, string>> = {}) => {
   const r = { transaction_id: id, account_id: 'A00002', instrument_id: 'I0014', transaction_type: 'BUY',
     trade_date: '2026-08-01', quantity: '2', price: '100', amount: '200', status: 'SETTLED', ...o };
   return HEADER.split(',').map((k) => (r as any)[k]).join(',');
 };
-beforeAll(async () => { t = await login('admin'); });
+beforeAll(async () => {
+  logStep('Admin CSV import: suite starting');
+  t = await login('admin');
+});
 
 describe('Admin CSV import', () => {
   it('API-IMP-01 clean file: counts reconcile and rows are persisted', async () => {

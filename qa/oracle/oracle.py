@@ -15,6 +15,11 @@ getcontext().prec = 40
 ZERO = D(0)
 
 
+def log(msg):
+    """Progress line to stderr - stdout carries only the JSON result."""
+    print(f"[oracle] {msg}", file=sys.stderr)
+
+
 def pct(n, d):
     """n/d*100, zero-safe (never NaN/Infinity)."""
     return (n / d * 100) if d > 0 else ZERO
@@ -85,9 +90,11 @@ def fixture():
 
 
 def load(csv_dir, as_of):
+    log(f"loading seed CSVs from {csv_dir} (as_of={as_of})")
     rd = lambda f: list(csv.DictReader(open(f"{csv_dir}/{f}.csv", newline="")))
     inst = {r["instrument_id"]: r for r in rd("instruments")}
     acct = {r["account_id"]: r for r in rd("accounts")}
+    log(f"{len(inst)} instruments, {len(acct)} accounts")
     by_cust = collections.defaultdict(list)
     for h in rd("holdings_snapshot"):
         i = inst[h["instrument_id"]]
@@ -113,13 +120,16 @@ def load(csv_dir, as_of):
             continue
         cell = flows[acct[t["account_id"]]["customer_id"]][t["trade_date"][:7]]
         cell[0 if t["transaction_type"] == "BUY" else 1] += abs(D(t["amount"]))
+    customer_ids = sorted({r["customer_id"] for r in rd("customers")})
+    log(f"computing portfolio, goals and cash flow for {len(customer_ids)} customers")
     res = {}
-    for c in sorted({r["customer_id"] for r in rd("customers")}):
+    for c in customer_ids:
         p = portfolio(by_cust.get(c, []))
         res[c] = {"portfolio": p,
                   "goals": {g["id"]: goal(g["target"], g["funded"], g["date"], as_of) for g in goals.get(c, [])},
                   "goal_aggregate_pct": aggregate_goal_pct([(g["target"], g["funded"]) for g in goals.get(c, [])]),
                   "cashflow": {m: {"buy": v[0], "sell": v[1], "net": v[1] - v[0]} for m, v in sorted(flows[c].items())}}
+    log(f"done - {len(res)} customers computed")
     return res
 
 
