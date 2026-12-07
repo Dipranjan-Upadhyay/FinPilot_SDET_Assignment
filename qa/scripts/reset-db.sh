@@ -2,7 +2,9 @@
 # Drop and rebuild the FinPilot schema, then re-seed. Destroys local data.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-set -a; source .env; set +a
+# .env is optional: in Docker and CI the variables come from the environment.
+if [ -f .env ]; then set -a; source .env; set +a; fi
+: "${DATABASE_URL:?DATABASE_URL is not set (copy .env.example to .env, or export it)}"
 psql "$DATABASE_URL" -q -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' -c 'DROP SCHEMA IF EXISTS drizzle CASCADE;'
 pnpm db:migrate >/dev/null
 pnpm db:seed | tail -3

@@ -214,6 +214,32 @@ docker compose down
 docker compose down -v
 ```
 
+### Running the QA Suite in Docker
+
+The QA suite has its own image ([`qa/Dockerfile`](qa/Dockerfile)). It bundles Node 22, pnpm, Python 3, `psql` and Playwright Chromium, so a fresh clone needs only Docker. It runs the same steps as [`.github/workflows/qa.yml`](.github/workflows/qa.yml) against the `postgres`, `api` and `web` containers. The `qa` service is behind a Compose profile, so a plain `docker compose up` does not start it.
+
+```bash
+git clone <repo-url> finpilot && cd finpilot
+git checkout qa/sdet-assessment
+
+docker compose --profile qa build                  # app images + QA runner (first build takes a few minutes)
+docker compose --profile qa run --rm qa            # gate, then known-defects
+docker compose --profile qa run --rm qa gate       # PR gate only
+docker compose --profile qa run --rm qa known-defects
+docker compose --profile qa run --rm qa bash       # shell in the runner, e.g. to run one spec
+docker compose --profile qa down                   # stop everything afterwards
+```
+
+| Mode            | Steps                                                                                                                         | Exit code                                         |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `gate`          | lint, type-check, unit tests without `[DEF-xxx]`, reset + migrate + seed, API e2e, smoke, finance oracle, SQL assertions, API black-box gate subset | Non-zero at the first failing step                |
+| `known-defects` | Full API suite including `[DEF-xxx]` reproductions, then Playwright UI E2E (DB reset before each)                             | Non-zero while the documented defects are open    |
+| `all` (default) | `gate`, then `known-defects`                                                                                                  | The gate's result; known-defects is report-only   |
+
+Reports (JUnit, JSON, the Playwright HTML report and screenshots, and `docker-qa.log`) are written to `./qa/reports` on the host.
+
+> **Note:** The QA runner resets the database in the shared `pgdata` volume. Run `docker compose down -v` afterwards to get back to a freshly seeded state.
+
 ---
 
 ## 7. Local Bare-Metal Development
