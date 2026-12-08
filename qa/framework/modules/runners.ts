@@ -109,6 +109,16 @@ export class Runners {
     ctx.log.info(`oracle fixture: ${checks.length}/${checks.length} hand-computed checks match`);
   }
 
+  /**
+   * SQL-01..26 through qa/scripts/run-sql.sh: seed integrity (assertions.sql) plus the source-CSV
+   * reconciliation in assertions_finance.sql (AUM, allocation, risk profile, goal state, cash flow,
+   * isolated rejected writes, rollback/audit orphans). `gate` excludes the [DEF-xxx] checks.
+   * Needs psql on the host, because \copy reads the seed CSVs from db/seed/data.
+   */
+  sqlChecks(ctx: StepContext, gate: boolean) {
+    return run(`bash qa/scripts/run-sql.sh${gate ? ' --gate' : ''}`, this.opts(ctx));
+  }
+
   /** Constant-rate read mix (qa/perf/load.mjs steady); asserts error rate and p95 against configured thresholds. */
   async perfSteady(ctx: StepContext): Promise<void> {
     const { durationSec, rps, maxErrorRatePct, maxP95Ms } = this.cfg.perf;

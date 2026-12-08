@@ -15,7 +15,7 @@ describe('AdminController authorization metadata', () => {
   it('UNIT-AUTHZ-01 controller requires role ADMIN', () => {
     expect(reflector.get(ROLES_KEY, AdminController)).toEqual(['ADMIN']);
   });
-  it.each(handlers)('UNIT-AUTHZ-02 handler %s is not downgraded below ADMIN', (h) => {
+  it.each(handlers)('UNIT-AUTHZ-02.%$ handler %s is not downgraded below ADMIN', (h) => {
     const roles = reflector.getAllAndOverride<string[]>(ROLES_KEY, [(AdminController.prototype as any)[h], AdminController]);
     expect(roles).toEqual(['ADMIN']);
   });

@@ -9,9 +9,9 @@
 //   env:preflight ─> infra:up ─> db:reset ─> api:start ─> smoke             │
 //                                  │            │           └─> api:gate <───┘ (also needs sql + e2e)
 //                                  ├─> api:e2e-existing ────────┘
-//                                  └─> db:sql-assertions ───────┘
+//                                  └─> db:sql-assertions ─> db:sql-finance ┘
 //   env:preflight ─> finance:oracle ────────────────────────────┘
-//   api:gate ─> db:reset:defects ─> api:known-defects             (report-only)
+//   api:gate ─> db:reset:defects ─> db:sql-known-defects, api:known-defects  (report-only)
 //   api:start ─> web:start ──┐
 //   api:start ─> db:reset:ui ┴─> ui:gate ─> ui:known-defects      (report-only)
 //   smoke ─> perf:steady                                          (report-only)
@@ -25,7 +25,7 @@ import { BaseSuite, type SuiteSettings } from '../core/BaseSuite.ts';
 import { sleep } from '../core/shell.ts';
 import type { StepContext } from '../core/types.ts';
 import type { QaConfig } from '../config.ts';
-import { preflight, TOOLBOX_KEY } from '../modules/environment.ts';
+import { preflight, toolbox, TOOLBOX_KEY } from '../modules/environment.ts';
 import { DockerCompose } from '../modules/docker.ts';
 import { Database } from '../modules/database.ts';
 import { AppServices } from '../modules/services.ts';
@@ -145,12 +145,20 @@ export class FinPilotSuite extends BaseSuite {
       if (bad.length) throw new Error(`SQL assertions with violations: ${bad.map((r) => `${r.id}=${r.violations}`).join(', ')}`);
     }, { description: 'independent SQL data-integrity checks', dependsOn: ['db:reset'], groups: ['db', 'gate'], retries: 0 });
 
+    this.step('db:sql-finance', async (ctx) => {
+      if (toolbox(ctx).sqlVia !== 'psql') throw new Error('SQL-12..26 need psql on the host (\\copy reads db/seed/data); install the PostgreSQL client');
+      await this.tests.sqlChecks(ctx, true);
+    }, {
+      description: 'SQL-01..26: source CSV -> DB reconciliation, isolated rejected writes (gate subset)',
+      dependsOn: ['db:sql-assertions'], groups: ['db', 'gate'], retries: 0,
+    });
+
     this.step('api:gate', async (ctx) => {
       await this.cooldown(ctx);
       await this.tests.apiSuite(ctx, true);
     }, {
       description: 'black-box API suite without [DEF-xxx] reproductions',
-      dependsOn: ['smoke', 'unit:api', 'api:e2e-existing', 'db:sql-assertions', 'finance:oracle'],
+      dependsOn: ['smoke', 'unit:api', 'api:e2e-existing', 'db:sql-assertions', 'db:sql-finance', 'finance:oracle'],
       groups: ['api', 'gate'], beforeRetry: this.resetBeforeRetry, timeoutMs: 20 * MIN,
     });
 
@@ -164,6 +172,11 @@ export class FinPilotSuite extends BaseSuite {
     }, {
       description: 'full API suite incl. [DEF-xxx] reproductions', dependsOn: ['db:reset:defects'],
       groups: ['api', 'known-defects'], failsBuild: false, retries: 0, timeoutMs: 20 * MIN,
+    });
+
+    this.step('db:sql-known-defects', (ctx) => this.tests.sqlChecks(ctx, false), {
+      description: 'SQL-01..26 incl. [DEF-xxx] checks, after the known-defect API run (SQL-14 rounding, SQL-25 NaN, SQL-26 orphans)',
+      dependsOn: ['db:reset:defects'], groups: ['db', 'known-defects'], failsBuild: false, retries: 0,
     });
 
     // ── UI (Playwright, page-object model) ─────────────────────────────────

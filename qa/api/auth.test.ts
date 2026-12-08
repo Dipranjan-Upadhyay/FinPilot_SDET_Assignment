@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { call, login, CREDS, ROOT } from '../lib/http';
+import { call, login, CREDS, ROOT, csvFile, HEADER, uid } from '../lib/http';
 import { logStep } from '../lib/log';
+import { sql } from '../lib/db';
 
 describe('Auth & authorization', () => {
   beforeAll(() => logStep('Auth & authorization: suite starting'));
@@ -41,14 +42,22 @@ describe('Auth & authorization', () => {
     expect((await call('/admin/imports', { token: none })).status).toBe(401);
   });
   it.each(['/admin/imports', '/admin/data-quality', '/admin/imports/BATCH-INITIAL-SEED'])(
-    'API-AUTH-08 VIEWER is forbidden from %s (403)', async (p) => {
+    'API-AUTH-08.%$ VIEWER is forbidden from %s (403)', async (p) => {
       expect((await call(p, { token: await login('viewer') })).status).toBe(403);
     });
-  it('API-AUTH-09 VIEWER cannot upload an import (403) and nothing is written', async () => {
-    const fd = new FormData();
-    fd.append('file', new Blob(['a,b\n1,2'], { type: 'text/csv' }), 'x.csv');
-    const r = await call('/admin/imports/transactions', { method: 'POST', body: fd, token: await login('viewer') });
+  it('API-AUTH-09 [INT] VIEWER cannot upload an import (403) and nothing is written', async () => {
+    // A well-formed file that an ADMIN could import, so a missing guard would really write rows.
+    const id = `V${uid()}`;
+    const batches = sql('select count(*) from import_batches');
+    const audit = sql('select count(*) from import_rows');
+    const r = await call('/admin/imports/transactions', {
+      method: 'POST', token: await login('viewer'),
+      body: csvFile('viewer.csv', `${HEADER}\n${id},A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED`),
+    });
     expect(r.status).toBe(403);
+    expect(sql(`select count(*) from transactions where transaction_id='${id}'`)).toBe('0');
+    expect(sql('select count(*) from import_batches')).toBe(batches);
+    expect(sql('select count(*) from import_rows')).toBe(audit);
   });
   it('API-AUTH-10 ADMIN can read data-quality summary', async () => {
     const r = await call('/admin/data-quality', { token: await login('admin') });

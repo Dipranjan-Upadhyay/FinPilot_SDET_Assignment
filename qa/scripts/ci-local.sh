@@ -22,7 +22,7 @@ step "reset + migrate + seed" bash qa/scripts/reset-db.sh
 step "existing api e2e" pnpm --fail-if-no-match --filter api test:e2e
 step "build + start api" restart_api
 step "smoke" bash -c "curl -sf localhost:3001/api/v1/health && curl -sf -X POST localhost:3001/api/v1/auth/login -H 'content-type: application/json' -d '{\"email\":\"viewer@finpilot.test\",\"password\":\"Viewer#2026\"}' >/dev/null"
-step "oracle fixture" python3 qa/oracle/oracle.py fixture
-step "sql assertions" bash -c "psql -d postgresql://finpilot:finpilot@localhost:5432/finpilot -tA -F, -f qa/oracle/assertions.sql | tee /tmp/sqla.csv && ! awk -F, 'NF==3 && \$3 != 0' /tmp/sqla.csv | grep -q ."
+step "oracle fixture" node qa/scripts/run-oracle.mjs fixture
+step "sql assertions (SQL-01..26, gate)" bash qa/scripts/run-sql.sh --gate
 step "api black-box (gate)" bash -c "sleep 61; cd qa && npx vitest run -t '$P'"
 echo "CI RESULT: PASSED" | tee -a "$LOG"

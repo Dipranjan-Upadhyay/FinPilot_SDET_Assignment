@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { call, login } from '../lib/http';
 import { serverToday, addDays } from '../lib/oracle';
 import { logStep } from '../lib/log';
+import { sql } from '../lib/db';
 
 let t: string;
 const C = 'C0003';
@@ -16,9 +17,11 @@ beforeAll(async () => {
 });
 
 describe('Goal create - validation & boundaries', () => {
-  it('API-GOAL-01 valid goal is created (201) and readable in the list with funded% = 1.00', async () => {
+  it('API-GOAL-01 [INT] valid goal is created (201), persisted exactly as sent and readable in the list with funded% = 1.00', async () => {
     const r = await post(goal({ name: 'Created by QA' }));
     expect(r.status).toBe(201);
+    expect(sql(`select customer_id||':'||target_amount||':'||current_funded_amount||':'||goal_type from goals where goal_id='${r.body.goalId}'`))
+      .toBe(`${C}:100000.00:1000.00:TRAVEL`);
     const list = (await call(`/customers/${C}/goals`, { token: t })).body;
     const g = list.find((x: any) => x.goalId === r.body.goalId);
     expect(g.fundedPct).toBeCloseTo(1, 2);
@@ -43,7 +46,7 @@ describe('Goal create - validation & boundaries', () => {
     ['name 61 chars', { name: 'x'.repeat(61) }], ['name whitespace only', { name: '   ' }],
     ['bad type', { type: 'CAR' }], ['bad priority', { priority: 'URGENT' }],
     ['date wrong format', { targetDate: '01/01/2030' }],
-  ])('API-GOAL-05 %s is a 400 validation error', async (_n, o) => {
+  ])('API-GOAL-05.%$ %s is a 400 validation error', async (_n, o) => {
     expect((await post(goal(o))).status).toBe(400);
   });
   it('API-GOAL-06 name of exactly 3 and 60 characters is accepted', async () => {
@@ -76,11 +79,16 @@ describe('Goal create - validation & boundaries', () => {
 describe('Goal update', () => {
   let id: string;
   beforeAll(async () => { id = (await post(goal({ name: 'To be edited' }))).body.goalId; });
-  it('API-GOAL-12 partial PATCH changes only the given field', async () => {
+  it('API-GOAL-12 [INT] partial PATCH changes only the given field, persists, and survives a fresh session read', async () => {
     const r = await call(`/goals/${id}`, { method: 'PATCH', token: t, json: { priority: 'HIGH' } });
     expect(r.status).toBe(200);
     expect(r.body.priority).toBe('HIGH');
     expect(r.body.goalName).toBe('To be edited');
+    // write -> read -> refresh: the DB row and a brand-new session's list both show the change
+    expect(sql(`select priority||':'||goal_name||':'||target_amount from goals where goal_id='${id}'`)).toBe('HIGH:To be edited:100000.00');
+    const fresh = await login('viewer');
+    const g = (await call(`/customers/${C}/goals`, { token: fresh })).body.find((x: any) => x.goalId === id);
+    expect(g).toMatchObject({ priority: 'HIGH', goalName: 'To be edited' });
   });
   it('API-GOAL-13 PATCH to a past date is rejected', async () => {
     const r = await call(`/goals/${id}`, { method: 'PATCH', token: t, json: { targetDate: '2020-01-01' } });

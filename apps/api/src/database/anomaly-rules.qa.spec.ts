@@ -25,7 +25,7 @@ describe('reconcileTransactionRow - accepted paths', () => {
   it.each([
     ['trade date = reference date (boundary) is NOT future', REF, false],
     ['trade date = reference + 1 day IS future', '2026-09-19', true],
-  ])('UNIT-IMP-02 %s', (_n, d, fut) => {
+  ])('UNIT-IMP-02.%$ %s', (_n, d, fut) => {
     const r = run(raw({ trade_date: d as string }));
     expect(r.transaction?.isFuture).toBe(fut);
     expect(r.outcome).toBe(fut ? 'future_dated' : 'imported');
@@ -33,7 +33,7 @@ describe('reconcileTransactionRow - accepted paths', () => {
   it.each([
     ['trade one day before open', '2024-12-31', true],
     ['trade on open date (boundary)', '2025-01-01', false],
-  ])('UNIT-IMP-03 %s -> beforeOpenFlag=%s', (_n, d, flag) => {
+  ])('UNIT-IMP-03.%$ %s -> beforeOpenFlag=%s', (_n, d, flag) => {
     expect(run(raw({ trade_date: d as string })).transaction?.beforeOpenFlag).toBe(flag);
   });
   it('UNIT-IMP-04 trade on CLOSED account is accepted but flagged', () => {
@@ -78,7 +78,7 @@ describe('reconcileTransactionRow - rejections', () => {
     ['impossible calendar date (DEF-003)', { trade_date: '2026-02-30' }],
     ['non-ISO date (DEF-003)', { trade_date: '01/08/2026' }],
     ['empty transaction id (DEF-003)', { transaction_id: '' }],
-  ])('UNIT-IMP-12 [DEF] %s is rejected with an error code', (_n, o) => {
+  ])('UNIT-IMP-12.%$ [DEF] %s is rejected with an error code', (_n, o) => {
     const r = run(raw(o as Record<string, string>));
     expect(r.accepted).toBe(false);
     expect(r.errorCode).toBeTruthy();

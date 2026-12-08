@@ -6,11 +6,14 @@
   "scripts": {
     "reset-db": "bash scripts/reset-db.sh",
     "test:api": "vitest run --config vitest.config.ts",
-    "test:oracle": "python3 oracle/oracle.py fixture",
-    "test:sql": "psql -d \"${DATABASE_URL:-postgresql://finpilot:finpilot@localhost:5432/finpilot}\" -f oracle/assertions.sql",
+    "test:oracle": "node scripts/run-oracle.mjs fixture",
+    "test:sql": "bash scripts/run-sql.sh",
+    "test:sql:gate": "bash scripts/run-sql.sh --gate",
     "test:ui": "playwright test",
     "test:gate": "vitest run --config vitest.config.ts -t \"^(?!.*\\[DEF-).*$\"",
+    "test:int": "vitest run --config vitest.config.ts -t \"\\[INT\\]\"",
     "perf:steady": "node perf/load.mjs steady 60 1.5",
+    "perf:explain": "bash perf/explain_plans.sh reports/explain_plans.txt",
     "suite": "node framework/run.ts",
     "suite:list": "node framework/run.ts --list",
     "suite:gate": "node framework/run.ts --group gate",

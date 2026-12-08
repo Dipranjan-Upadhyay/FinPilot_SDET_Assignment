@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { call, login, csvFile, HEADER, uid } from '../lib/http';
 import { serverToday, addDays } from '../lib/oracle';
 import { logStep } from '../lib/log';
+import { sql } from '../lib/db';
 
 let v: string, a: string;
 beforeAll(async () => {
@@ -36,11 +37,13 @@ describe('Concurrency', () => {
     expect(codes.filter((c) => c !== 201)).toEqual([]);
     expect(ids.size).toBe(15);
   });
-  it('API-CON-03 same transaction id in 2 parallel imports is persisted exactly once', async () => {
+  it('API-CON-03 [INT] same transaction id in 2 parallel imports is persisted exactly once', async () => {
     const id = uid();
-    await Promise.all([1, 2].map((i) => call('/admin/imports/transactions', { method: 'POST', token: a,
+    const rs = await Promise.all([1, 2].map((i) => call('/admin/imports/transactions', { method: 'POST', token: a,
       body: csvFile(`race${i}.csv`, `${HEADER}\n${id},A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED`) })));
-    const r = await call('/admin/imports', { token: a });
-    expect(r.status).toBe(200);
+    // Earlier version only asserted GET /admin/imports = 200, which did not check its title.
+    expect(sql(`select count(*) from transactions where transaction_id='${id}'`)).toBe('1');
+    const claimed = rs.filter((r) => r.status === 201).reduce((s, r) => s + Number(r.body.imported ?? 0), 0);
+    expect(claimed).toBe(1);   // exactly one successful response claims the row
   });
 });

@@ -8,7 +8,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const ORACLE = process.env.QA_ORACLE ?? path.resolve(here, '../oracle/oracle.py');
 export const CSV_DIR = path.resolve(here, '../../db/seed/data');
 // On Windows `python3` is usually only the Microsoft Store stub ("Python was not found"); use `python`.
-export const PYTHON = process.env.QA_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
+export const PYTHON = process.env.QA_PYTHON ?? process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 
 export function oracleCustomers(asOf: string): Record<string, any> {
   logStep(`oracle: computing all-customer snapshot from seed CSVs (as of ${asOf})`);

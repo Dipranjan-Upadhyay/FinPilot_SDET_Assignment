@@ -25,7 +25,7 @@ describe('UI-GOAL goal form validation vs brief and API contract', () => {
     ['name 2 chars', { name: 'ab' }], ['name 61 chars', { name: 'x'.repeat(61) }],
     ['target 0', { targetAmount: '0' }], ['target text', { targetAmount: 'abc' }],
     ['funded negative', { currentFundedAmount: '-1' }], ['bad date', { targetDate: '2030/01/01' }],
-  ])('UI-GOAL-02 rejects %s', (_n, o) => {
+  ])('UI-GOAL-02.%$ rejects %s', (_n, o) => {
     expect(validateGoalForm(form(o), false).isValid).toBe(false);
   });
   it('UI-GOAL-03 accepts 3 and 60 character names (boundaries)', () => {
@@ -63,10 +63,10 @@ describe('UI-DATE overdue / relative dates use the same "today" as the API', () 
 });
 
 describe('UI-FMT formatting never shows NaN/Infinity', () => {
-  it.each([[null], [undefined], [Number.NaN], [Infinity]])('UI-FMT-01 inr(%s) is a safe placeholder', (v) => {
+  it.each([[null], [undefined], [Number.NaN], [Infinity]])('UI-FMT-01.%$ inr(%s) is a safe placeholder', (v) => {
     expect(inr(v as number | null | undefined)).not.toMatch(/NaN|Infinity/);
   });
-  it.each([[null], [Number.NaN]])('UI-FMT-02 pct(%s) is a safe placeholder', (v) => {
+  it.each([[null], [Number.NaN]])('UI-FMT-02.%$ pct(%s) is a safe placeholder', (v) => {
     expect(pct(v as number | null)).not.toMatch(/NaN|Infinity/);
   });
   it('UI-FMT-03 INR uses Indian grouping and 2 decimals', () => {

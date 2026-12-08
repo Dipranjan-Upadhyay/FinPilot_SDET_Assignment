@@ -25,7 +25,7 @@ describe('Customers, search & pagination', () => {
     expect(ids.size).toBe(120);
   });
   it.each([['limit=0'], ['limit=101'], ['page=0'], ['page=-1'], ['limit=abc']])(
-    'API-CUS-03 invalid pagination %s is 400', async (q) => {
+    'API-CUS-03.%$ invalid pagination %s is 400', async (q) => {
       expect((await call(`/customers?${q}`, { token: t })).status).toBe(400);
     });
   it('API-CUS-04 limit=100 boundary is accepted', async () => {
@@ -34,7 +34,7 @@ describe('Customers, search & pagination', () => {
     expect(r.body.data).toHaveLength(100);
   });
   it.each([['C0047', 'id'], ['aditi.iyer47@example.test', 'email']])(
-    'API-CUS-05 search by %s finds the customer', async (q) => {
+    'API-CUS-05.%$ search by %s finds the customer', async (q) => {
       const r = await call(`/customers?search=${encodeURIComponent(q)}`, { token: t });
       expect(r.body.data.map((c: any) => c.id)).toContain('C0047');
     });

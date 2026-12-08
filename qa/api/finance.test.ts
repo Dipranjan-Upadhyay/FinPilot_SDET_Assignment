@@ -67,7 +67,7 @@ describe('Seeded customers: oracle vs API (all 120)', () => {
   it('FIN-API-03 [DEF-001] customer totalUnrealisedPnl within INR 0.01', () => {
     expect(worst((c) => [O[c].portfolio.total_pnl, portfolios[c].totalUnrealisedPnl])).toEqual([]);
   });
-  it('FIN-API-04 every position: marketValue = qty x price, P&L = MV - cost (INR 0.01)', () => {
+  it('FIN-API-04 [INT] every position: marketValue = qty x price, P&L = MV - cost (INR 0.01)', () => {
     const bad: string[] = [];
     for (const p of Object.values<any>(portfolios))
       for (const a of p.accounts ?? [])
@@ -84,7 +84,7 @@ describe('Seeded customers: oracle vs API (all 120)', () => {
       .filter(([, s]) => Math.abs((s as number) - 100) > 0.05);
     expect(bad).toEqual([]);
   });
-  it('FIN-API-06 allocation class weights match oracle within 0.01 pp', () => {
+  it('FIN-API-06 [INT] allocation class weights match oracle within 0.01 pp', () => {
     const bad: string[] = [];
     for (const [c, p] of Object.entries<any>(portfolios))
       for (const a of p.allocation)

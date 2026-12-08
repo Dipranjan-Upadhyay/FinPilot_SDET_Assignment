@@ -23,7 +23,7 @@ describe('GoalsService.mapGoal - brief §10 rules (as of 2026-06-30)', () => {
     ['Emergency fixture: equal date, overfunded 60k/50k', '50000', '60000', '2026-06-30', 120, false],
     ['past date but exactly fully funded', '1000', '1000', '2026-06-29', 100, false],
     ['equal date and underfunded (boundary)', '1000', '10', '2026-06-30', 1, false],
-  ])('UNIT-GOAL-01 %s', (_n, t, f, d, pct, overdue) => {
+  ])('UNIT-GOAL-01.%$ %s', (_n, t, f, d, pct, overdue) => {
     const g = map({ targetAmount: t, currentFundedAmount: f, targetDate: d });
     expect(g.fundedPct).toBeCloseTo(pct as number, 2);
     expect(g.isOverdue).toBe(overdue);

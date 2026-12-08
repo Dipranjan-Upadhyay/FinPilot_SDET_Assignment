@@ -60,10 +60,8 @@ jobs:
             -d '{"email":"viewer@finpilot.test","password":"Viewer#2026"}' > /dev/null
       - name: Finance oracle fixture
         run: python3 qa/oracle/oracle.py fixture > qa/reports/oracle-fixture.json
-      - name: SQL assertions (fail on any violation)
-        run: |
-          psql "$DATABASE_URL" -tA -F, -f qa/oracle/assertions.sql | tee qa/reports/sql-assertions.csv
-          ! awk -F, 'NF==3 && $3 != 0' qa/reports/sql-assertions.csv | grep -q .
+      - name: SQL assertions SQL-01..26 (fail on any violation; [DEF-xxx] checks reported, not gating)
+        run: set -o pipefail; bash qa/scripts/run-sql.sh --gate | tee qa/reports/sql-assertions.txt   # pipefail: tee must not hide a failure
       - name: API black-box (gate subset)
         run: pnpm --fail-if-no-match --filter @finpilot/qa exec vitest run -t "$GATE_PATTERN"
       - uses: actions/upload-artifact@v4
