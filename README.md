@@ -482,4 +482,5 @@ pnpm -r build
   - Includes full rationale for session cookie proxying, pure Bearer API auth, in-ledger anomaly flags vs. quarantine tables (**REJECTED**), numeric precision, and Next.js standalone container optimization.
 - **Database Migrations & SQL Analysis Queries:** [`db/README.md`](./db/README.md)
 #   F i n P i l o t _ S D E T _ A s s i g n m e n t  
+ #   F i n P i l o t _ S D E T _ A s s i g n m e n t  
  
