@@ -171,6 +171,8 @@ cp .env.example .env
 
 ## 6. Running with Docker Compose (Recommended)
 
+> **QA note (8 Dec 2026, DEF-018):** on `main@15fe014` this path does not work. The images build, but the API container cannot start: its image has no `apps/api/node_modules`, so `migrate.js`, `seed.js` and `main.js` fail with `ERR_MODULE_NOT_FOUND` (drizzle-orm, bcrypt, reflect-metadata), and Compose restarts it forever. The PostgreSQL container works. Until the Dockerfile is fixed, use [section 7](#7-local-bare-metal-development) or the QA suite's `--mode local`, which uses the PostgreSQL container (or a host PostgreSQL) and runs the API and web on the host. Evidence: `09_CI_and_Deployment/DEF-018_docker_api_image.txt` in the submission package.
+
 FinPilot is engineered for a **one-command startup** experience. Docker Compose automatically orchestrates database healthchecks, schema migrations, synthetic dataset seeding, and application startup in the correct sequence.
 
 ### One-Command Startup
@@ -219,18 +221,24 @@ docker compose down -v
 [`qa/framework`](qa/framework/README.md) runs every QA stage as one dependent, sequential suite (TestNG-style `dependsOn`, groups, retries, timeouts, teardown). The stages are: host the stack (Docker or local), reset/migrate/seed, lint/types, unit, API, SQL, oracle, Playwright UI (page-object model), performance and log collection. It needs Node >= 22.18 and no build step:
 
 ```bash
-node qa/framework/run.ts --list           # show the step plan
-node qa/framework/run.ts                  # full run, stack in Docker Compose
-node qa/framework/run.ts --mode local --group gate
+node qa/framework/run.ts --list                       # show the step plan
+node qa/framework/run.ts --mode local                 # full run: API + web on the host (works today)
+node qa/framework/run.ts --mode local --group gate    # PR gate only
+QA_LOCAL_PG=host node qa/framework/run.ts --mode local   # host PostgreSQL instead of the postgres container
+node qa/framework/run.ts                              # --mode docker (the default): blocked by DEF-018
 ```
 
+`--mode docker` stays the default so that it reports DEF-018 rather than hiding it; its `infra:up` step fails until the API Dockerfile is fixed.
+
 ### Running the QA Suite in Docker
+
+> **Blocked by DEF-018** (see the note in section 6): the runner image builds and works, but the `api` container it tests cannot start, so this path stops at the API health check. Use `--mode local` above.
 
 The QA suite has its own image ([`qa/Dockerfile`](qa/Dockerfile)). It bundles Node 22, pnpm, Python 3, `psql` and Playwright Chromium, so a fresh clone needs only Docker. It runs the same steps as [`.github/workflows/qa.yml`](.github/workflows/qa.yml) against the `postgres`, `api` and `web` containers. The `qa` service is behind a Compose profile, so a plain `docker compose up` does not start it.
 
 ```bash
 git clone <repo-url> finpilot && cd finpilot
-git checkout qa/sdet-assessment
+git checkout qa/brief-gaps
 
 docker compose --profile qa build                  # app images + QA runner (first build takes a few minutes)
 docker compose --profile qa run --rm qa            # gate, then known-defects

@@ -35,8 +35,8 @@ steps. On Windows, run it from Git Bash. If `bash` resolves to WSL instead, set
 ```bash
 # from the repo root
 node qa/framework/run.ts --list                    # print the step plan, run nothing
-node qa/framework/run.ts                           # everything, stack in Docker Compose
 node qa/framework/run.ts --mode local              # postgres via Docker (or host), API + web started by the suite
+node qa/framework/run.ts                           # everything, stack in Docker Compose (blocked by DEF-018, see below)
 node qa/framework/run.ts --mode external           # stack already running (QA_API_URL / QA_WEB_URL)
 node qa/framework/run.ts --group gate              # PR gate only (+ dependencies)
 node qa/framework/run.ts --group ui --keep-up      # UI suite, leave the stack running afterwards
@@ -49,6 +49,11 @@ pnpm --filter @finpilot/qa suite -- --mode local
 pnpm --filter @finpilot/qa suite:gate
 pnpm --filter @finpilot/qa test:framework           # self-tests of the engine (no stack needed)
 ```
+
+**Docker mode and DEF-018.** On `main@15fe014` the API image has no `apps/api/node_modules`, so the
+`api` container exits with `ERR_MODULE_NOT_FOUND` and `infra:up` fails (its dependants are skipped).
+This is a product defect in `apps/api/Dockerfile`, not a suite problem. Use `--mode local` until it is
+fixed. Docker is then used only for the `postgres` container, or not at all with `QA_LOCAL_PG=host`.
 
 Exit code: `0` when every build-failing step passed, `1` otherwise, `2` on a usage error.
 Reports land in `qa/reports/orchestrator/`:
