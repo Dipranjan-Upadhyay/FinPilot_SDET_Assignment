@@ -1,6 +1,6 @@
 // Minimal HTTP client for black-box API tests. Retries 429 (global throttle) so that
 // throttling never masks a functional result; it is tested separately.
-import { logStep, logWarn } from './log';
+import { logStep, logWarn } from './log.ts';
 
 export const API = process.env.QA_API_URL ?? 'http://localhost:3001/api/v1';
 export const ROOT = API.replace(/\/api\/v1$/, '');

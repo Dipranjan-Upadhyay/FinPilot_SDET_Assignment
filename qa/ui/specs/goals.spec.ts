@@ -2,7 +2,7 @@
 import { test, expect } from '../fixtures/test.ts';
 import { goals } from '../data/goals.ts';
 
-test('UI-E2E-07 C0002 goals page lists both seeded goals with funded %', async ({ signIn, goalsPage }) => {
+test('UI-E2E-07 C0002 goals page lists both seeded goals with funded %', { tag: '@xb' }, async ({ signIn, goalsPage }) => {
   await signIn('viewer');
   await goalsPage.openFor('C0002');
   await expect(goalsPage.main).toContainText('19.5');   // G00003 410065.01/2106208.80 = 19.47%

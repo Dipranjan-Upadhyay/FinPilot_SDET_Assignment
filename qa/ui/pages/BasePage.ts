@@ -22,13 +22,32 @@ export abstract class BasePage {
   get main(): Locator { return this.page.locator('main'); }
   get signOutButton(): Locator { return this.page.getByTitle('Sign out of FinPilot'); }
   get adminImportsLink(): Locator { return this.page.locator('a[href="/admin/imports"]'); }
+  /** Hamburger button of the app shell; only rendered below the md breakpoint (mobile layout). */
+  get menuToggle(): Locator { return this.page.getByRole('button', { name: 'Toggle navigation menu' }); }
+  /** The page's <h1>, e.g. the customer name on the overview. */
+  get h1(): Locator { return this.page.getByRole('heading', { level: 1 }); }
 
   async open(): Promise<this> {
-    await this.page.goto(this.path);
+    try {
+      await this.page.goto(this.path);
+    } catch (e) {
+      // Firefox aborts a goto that races the app's own client-side redirect (e.g. router.push after
+      // sign-in): NS_BINDING_ABORTED. That is the harness racing the app, not an app failure, so
+      // retry the navigation once; any other error, or a second abort, still fails the test.
+      if (!/NS_BINDING_ABORTED|interrupted by another navigation/.test(String(e))) throw e;
+      await this.page.waitForLoadState('load');
+      await this.page.goto(this.path);
+    }
     return this;
   }
 
+  /** On a narrow viewport the side rail is collapsed, so open it before using its controls. */
+  async openNavIfCollapsed(): Promise<void> {
+    if (await this.menuToggle.isVisible()) await this.menuToggle.click();
+  }
+
   async signOut(): Promise<void> {
+    await this.openNavIfCollapsed();
     await this.signOutButton.click();
   }
 

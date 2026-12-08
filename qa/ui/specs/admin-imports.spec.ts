@@ -3,7 +3,7 @@ import { test, expect } from '../fixtures/test.ts';
 import { mixedValidAndInvalidCsv } from '../data/imports.ts';
 import { logStep } from '../../lib/log.ts';
 
-test('UI-E2E-10 viewer sees no admin navigation and admin pages do not render data', async ({ signIn, importsPage }) => {
+test('UI-E2E-10 viewer sees no admin navigation and admin pages do not render data', { tag: '@xb' }, async ({ signIn, importsPage }) => {
   const customers = await signIn('viewer');
   await expect(customers.adminImportsLink).toHaveCount(0);
   await importsPage.open();

@@ -13,7 +13,7 @@
     "test:gate": "vitest run --config vitest.config.ts -t \"^(?!.*\\[DEF-).*$\"",
     "test:int": "vitest run --config vitest.config.ts -t \"\\[INT\\]\"",
     "perf:steady": "node perf/load.mjs steady 60 1.5",
-    "perf:explain": "bash perf/explain_plans.sh reports/explain_plans.txt",
+    "perf:explain": "bash perf/explain_plans.sh reports/explain_plans.txt",
     "suite": "node framework/run.ts",
     "suite:list": "node framework/run.ts --list",
     "suite:gate": "node framework/run.ts --group gate",
@@ -24,6 +24,7 @@
     "node": ">=22.18.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.63.0",
     "@types/node": "^24.0.0",
     "vitest": "^4.1.0"
