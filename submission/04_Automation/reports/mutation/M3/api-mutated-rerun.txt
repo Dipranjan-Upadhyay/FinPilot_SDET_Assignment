@@ -1,0 +1,5 @@
+     ✓ API-IMP-01 clean file: counts reconcile and rows are persisted 99ms
+     × API-IMP-02 duplicate inside the file and vs existing DB rows are reported as duplicate 33ms
+     ✓ API-IMP-03 unknown instrument and unknown account are rejected row-by-row 16ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 2 passed | 89 skipped (92)

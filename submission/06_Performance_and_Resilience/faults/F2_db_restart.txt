@@ -1,0 +1,12 @@
+## F2 PostgreSQL stopped and restarted while API keeps running
+before: customers 200
+postgres stopped 07:27:56
+during: customers ->  HTTP 000 in 0.047808s
+during: health ->  HTTP 000
+during: login ->  HTTP 000
+postgres started 07:27:59
+API served 200 again 31486 ms after DB start, without API restart (attempts=151)
+CORRECTION (verified): HTTP 000 = connection refused. The API process EXITED when PostgreSQL stopped
+(unhandled pg 'error' event, code 57P01 "terminating connection due to administrator command"; log ends with
+"Node.js v22.23.5"). The 31 s line above is the poll loop timing out (attempts=151), NOT a recovery.
+Recovery required a manual API restart (~1.1 s to healthy). -> DEF-017.

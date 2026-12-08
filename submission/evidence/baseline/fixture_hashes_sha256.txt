@@ -1,0 +1,30 @@
+# SHA-256 of every data fixture used by the qualification run (generated 2026-12-08T06:26:08Z)
+# Seed data is identical at main@15fe014 and at the QA tip d8f1639: yes
+#
+# canonical = committed content (LF line endings), identical on every OS:  git show <rev>:<path> | sha256sum
+# windows   = working copy on a Windows checkout with core.autocrlf=true (CRLF). The seeder, oracle and
+#             SQL \copy accept both; compare against the column that matches how the file was checked out.
+
+canonical                                                         windows                                                           path
+cd2215e699741468b774bea28abf12b6f4f78650238764b9f98106a0f6e81e2a  1ce10f926ee1261f61ce9452803b111e17115697eee3ed1e91b582bc31b6441c  db/migrations/0000_slow_wraith.sql
+6e9089d9c70419af51c91d92a9b9267a00f29710620e15fd3c193b5c789e210c  82812cb0da7b8c39ba73e551f8a37036b3550722aa33142f9a4db4ccd8637462  db/seed/data/accounts.csv
+42b769b7896c5a6184c5815cee94a83f8b5f6103b79a43d211cc092068b6516e  cfdd76ac76e74b28154340fde479ad4a40e8843d9ad16b31333d88d21b9318a2  db/seed/data/customers.csv
+b5bc6d91ffe29ae89f003cc6b79e1878b678a44277309e62cc4930d892b1af34  af1b8925804e7eb3880e0a5380a24619187a0fca8ab226a837fb75fbe615b8ce  db/seed/data/data_dictionary.csv
+def5dff1a3b08042ff573cfa9a1909262997e5ae30b1c14ec15e513b167b6b0f  d368fb8fc09c26f1e33bd0565e77fdc89836820a6a1519c657422f964eeca685  db/seed/data/goals.csv
+c24370d3d71cb6d27d64f85a54e27ca41f51bdfe2303aadf78bf4425d74b0f1b  0ebb39870e256ddb74a9261bfe9c4589cdb63c7f9f9f3de6aa7aa4ec2f931476  db/seed/data/holdings_snapshot.csv
+cb93e61cfef6470c12c7744fdd567ee8d8ed434793520638fdac8a8c8a368340  8220b452eef0c5c4e2b25272d879083e9da64af9d12a3bc4841512abe66bdc1c  db/seed/data/instruments.csv
+4713f67a21b79ff2df73ed7ead5ddcc0c2afed47047f87470b00c5b8c9b45869  66965780da6c36a38a25c290f2d3f831b419a25c7e7ccaca1811b4e43588b1dd  db/seed/data/risk_profiles.csv
+faacb8ee97e7e969f4502370b01bc269661827b4d22d9fc0f76d6b90cd150eba  0096865ae283c06b14ebef5f74aed8ebc7692af5722aba664c26d16a641499b6  db/seed/data/transactions.csv
+6b0ce3689a98dfe8da34a6d99d935edd284d9fb10c7e51b20c54fb1dea6a2ad2  f91a4707e3d7270810035622c0eb3e88800dafd137576670f98fa5aef11c7b9d  qa/fixtures/f3_bad.csv
+1fa543b4b8f76a8e0785fc67aeeb0e637d6741fa5ec2cce97a2ef8439009da7d  7563a1f2cbcc3865c7ff25a713715bd504e128fb5517bb0d5102c7df1e944d0d  qa/fixtures/f3_fixed.csv
+9ecde8ff8cd46d8ffc904f7a14b70e907cf924d4e6daeb43e67f25a0b1282394  9e1827b5ebe89210317aedbcb3b84ae108ba699f63bebbf9e48ba87befb9e228  qa/fixtures/inv2_nan.csv
+
+# data rows (excluding header):
+#   167  db/seed/data/accounts.csv
+#   120  db/seed/data/customers.csv
+#   55  db/seed/data/data_dictionary.csv
+#   177  db/seed/data/goals.csv
+#   985  db/seed/data/holdings_snapshot.csv
+#   80  db/seed/data/instruments.csv
+#   120  db/seed/data/risk_profiles.csv
+#   4554  db/seed/data/transactions.csv

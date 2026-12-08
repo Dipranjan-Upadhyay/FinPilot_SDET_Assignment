@@ -1,0 +1,104 @@
+git: d46dec3 branch 
+### STEP: install (frozen lockfile)  (08:11:16)
+Scope: all 5 workspace projects
+Already up to date
+Done in 323ms using pnpm v11.10.0
+    PASS
+### STEP: build shared  (08:11:16)
+$ tsc
+    PASS
+### STEP: lint  (08:11:18)
+$ pnpm -r lint
+Scope: 4 of 5 workspace projects
+apps/api lint$ oxlint --type-aware src/ test/
+apps/web lint$ eslint
+apps/api lint: src/admin/admin.controller.ts:27:10: warning eslint(no-unused-vars): Identifier 'Roles' is imported but never used. help: Consider removing this import.
+apps/api lint: Done
+apps/web lint: /home/claude/work/repo/apps/web/src/app/api/[...path]/route.ts
+apps/web lint:   205:11  warning  'msg' is assigned a value but never used  @typescript-eslint/no-unused-vars
+apps/web lint: ✖ 1 problem (0 errors, 1 warning)
+apps/web lint: Done
+    PASS
+### STEP: type-check  (08:11:24)
+$ pnpm -r type-check
+Scope: 4 of 5 workspace projects
+packages/shared type-check$ tsc --noEmit
+packages/shared type-check: Done
+apps/api type-check$ tsc --noEmit
+apps/web type-check$ tsc --noEmit
+apps/web type-check: Done
+apps/api type-check: Done
+    PASS
+### STEP: unit api (gate)  (08:11:31)
+
+ RUN  v4.1.12 /home/claude/work/repo/apps/api
+
+ ❯ src/admin/admin.controller.qa.spec.ts (7 tests | 7 failed) 7ms
+     × UNIT-AUTHZ-01 controller requires role ADMIN 4ms
+     × UNIT-AUTHZ-02 handler importTransactions is not downgraded below ADMIN 1ms
+     × UNIT-AUTHZ-02 handler getImportBatches is not downgraded below ADMIN 0ms
+     × UNIT-AUTHZ-02 handler getImportBatch is not downgraded below ADMIN 0ms
+     × UNIT-AUTHZ-02 handler getRejectedRows is not downgraded below ADMIN 0ms
+     × UNIT-AUTHZ-02 handler downloadRejectedRowsCsv is not downgraded below ADMIN 0ms
+     × UNIT-AUTHZ-02 handler getDataQualitySummary is not downgraded below ADMIN 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/admin/admin.controller.qa.spec.ts > AdminController authorization metadata > UNIT-AUTHZ-01 controller requires role ADMIN
+AssertionError: expected undefined to deeply equal [ 'ADMIN' ]
+
+- Expected:
+[
+  "ADMIN",
+]
+
++ Received:
+undefined
+
+ ❯ src/admin/admin.controller.qa.spec.ts:16:55
+     14| describe('AdminController authorization metadata', () => {
+     15|   it('UNIT-AUTHZ-01 controller requires role ADMIN', () => {
+     16|     expect(reflector.get(ROLES_KEY, AdminController)).toEqual(['ADMIN'…
+       |                                                       ^
+     17|   });
+     18|   it.each(handlers)('UNIT-AUTHZ-02 handler %s is not downgraded below …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  src/admin/admin.controller.qa.spec.ts > AdminController authorization metadata > UNIT-AUTHZ-02 handler importTransactions is not downgraded below ADMIN
+ FAIL  src/admin/admin.controller.qa.spec.ts > AdminController authorization metadata > UNIT-AUTHZ-02 handler getImportBatches is not downgraded below ADMIN
+ FAIL  src/admin/admin.controller.qa.spec.ts > AdminController authorization metadata > UNIT-AUTHZ-02 handler getImportBatch is not downgraded below ADMIN
+ FAIL  src/admin/admin.controller.qa.spec.ts > AdminController authorization metadata > UNIT-AUTHZ-02 handler getRejectedRows is not downgraded below ADMIN
+ FAIL  src/admin/admin.controller.qa.spec.ts > AdminController authorization metadata > UNIT-AUTHZ-02 handler downloadRejectedRowsCsv is not downgraded below ADMIN
+ FAIL  src/admin/admin.controller.qa.spec.ts > AdminController authorization metadata > UNIT-AUTHZ-02 handler getDataQualitySummary is not downgraded below ADMIN
+AssertionError: expected undefined to deeply equal [ 'ADMIN' ]
+
+- Expected:
+[
+  "ADMIN",
+]
+
++ Received:
+undefined
+
+ ❯ src/admin/admin.controller.qa.spec.ts:20:19
+     18|   it.each(handlers)('UNIT-AUTHZ-02 handler %s is not downgraded below …
+     19|     const roles = reflector.getAllAndOverride<string[]>(ROLES_KEY, [(A…
+     20|     expect(roles).toEqual(['ADMIN']);
+       |                   ^
+     21|   });
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+
+ Test Files  1 failed | 18 passed (19)
+      Tests  7 failed | 94 passed | 9 skipped (110)
+   Start at  08:11:32
+   Duration  8.99s (transform 516ms, setup 0ms, import 6.92s, tests 352ms, environment 1ms)
+
+undefined
+/home/claude/work/repo/apps/api:
+[ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL] Command failed with exit code 1: vitest run -t '^(?!.*\[DEF).*$'
+    FAIL (exit 1)
+CI RESULT: FAILED

@@ -1,0 +1,581 @@
+From 48fc0b034f85c488d684761341bb0f069107c423 Mon Sep 17 00:00:00 2001
+From: Dipranjan Upadhyay <medipranjan@gmail.com>
+Date: Tue, 8 Dec 2026 00:58:30 +0530
+Subject: [PATCH 08/12] qa: progress logging (qa/lib/log.ts) and
+ Windows-portable helper scripts
+
+Brings the repo in line with the QA source shipped in the submission folder, where these
+changes had been made after the bundle was cut.
+
+- qa/lib/log.ts: logStep/logWarn print a timestamped line and append it to
+  reports/logs/qa-run.log (QA_LOG_FILE overrides). API, UI, oracle and perf scripts log
+  their progress so a long run can be followed and reviewed afterwards.
+- oracle.py logs to stderr; stdout still carries only the JSON result.
+- ci-local.sh / run_mutation.sh: pkill is missing in Git Bash on Windows, so stop the API
+  by its port instead, and wait for it to go down before rebuilding. Otherwise the health
+  check passes against the stale process and the suite tests unmutated code.
+- psql: pass the URL with -d (Windows psql does not permute arguments).
+
+No assertion changed.
+---
+ qa/api/auth.test.ts         |  6 +++++-
+ qa/api/concurrency.test.ts  |  9 ++++++++-
+ qa/api/customers.test.ts    |  6 +++++-
+ qa/api/finance.test.ts      |  7 ++++++-
+ qa/api/goals.test.ts        |  6 +++++-
+ qa/api/import.test.ts       | 19 ++++++++++++++-----
+ qa/lib/http.ts              | 12 +++++++++++-
+ qa/lib/log.ts               | 28 ++++++++++++++++++++++++++++
+ qa/lib/oracle.ts            |  7 ++++++-
+ qa/mutation/run_mutation.sh | 21 ++++++++++++++++++---
+ qa/oracle/oracle.py         | 12 +++++++++++-
+ qa/package.json             |  2 +-
+ qa/perf/gen_scale.py        |  2 ++
+ qa/perf/load.mjs            | 14 ++++++++++++++
+ qa/perf/resources.sh        |  2 ++
+ qa/perf/scale_measure.sh    |  5 +++++
+ qa/scripts/ci-local.sh      |  9 +++++++--
+ qa/ui/finpilot.spec.ts      |  6 ++++++
+ 18 files changed, 154 insertions(+), 19 deletions(-)
+ create mode 100644 qa/lib/log.ts
+
+diff --git a/qa/api/auth.test.ts b/qa/api/auth.test.ts
+index 22c41bc..3fa6559 100644
+--- a/qa/api/auth.test.ts
++++ b/qa/api/auth.test.ts
+@@ -1,7 +1,11 @@
+-import { describe, it, expect } from 'vitest';
++import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+ import { call, login, CREDS, ROOT } from '../lib/http';
++import { logStep } from '../lib/log';
+ 
+ describe('Auth & authorization', () => {
++  beforeAll(() => logStep('Auth & authorization: suite starting'));
++  afterAll(() => logStep('Auth & authorization: suite done'));
++
+   it('API-AUTH-01 valid viewer login returns JWT and role VIEWER', async () => {
+     const r = await call('/auth/login', { method: 'POST', json: CREDS.viewer });
+     expect(r.status).toBe(200);
+diff --git a/qa/api/concurrency.test.ts b/qa/api/concurrency.test.ts
+index 4183f39..48d6af1 100644
+--- a/qa/api/concurrency.test.ts
++++ b/qa/api/concurrency.test.ts
+@@ -1,12 +1,18 @@
+ import { describe, it, expect, beforeAll } from 'vitest';
+ import { call, login, csvFile, HEADER, uid } from '../lib/http';
+ import { serverToday, addDays } from '../lib/oracle';
++import { logStep } from '../lib/log';
+ 
+ let v: string, a: string;
+-beforeAll(async () => { v = await login('viewer'); a = await login('admin'); });
++beforeAll(async () => {
++  logStep('Concurrency: suite starting, logging in as viewer and admin');
++  v = await login('viewer');
++  a = await login('admin');
++});
+ 
+ describe('Concurrency', () => {
+   it('API-CON-01 [DEF-004] 10 parallel goal creates all succeed with unique ids', async () => {
++    logStep('API-CON-01: firing 10 concurrent goal-create requests at customer C0004');
+     const res = await Promise.all(Array.from({ length: 10 }, (_, i) =>
+       call('/customers/C0004/goals', { method: 'POST', token: v, json: {
+         name: `Parallel ${i}`, type: 'TRAVEL', priority: 'LOW', targetAmount: 1000, currentAmount: 0,
+@@ -19,6 +25,7 @@ describe('Concurrency', () => {
+     // The batch-id race is probabilistic (~1 in 3 requests per round observed); 5 rounds make detection reliable.
+     const codes: number[] = []; const ids = new Set<string>();
+     for (let round = 0; round < 5; round++) {
++      logStep(`API-CON-02: round ${round + 1}/5 - firing 3 concurrent imports`);
+       const res = await Promise.all([1, 2, 3].map((i) => {
+         const p = uid() + round + i;
+         return call('/admin/imports/transactions', { method: 'POST', token: a,
+diff --git a/qa/api/customers.test.ts b/qa/api/customers.test.ts
+index 6cbd087..738a359 100644
+--- a/qa/api/customers.test.ts
++++ b/qa/api/customers.test.ts
+@@ -1,8 +1,12 @@
+ import { describe, it, expect, beforeAll } from 'vitest';
+ import { call, login } from '../lib/http';
++import { logStep } from '../lib/log';
+ 
+ let t: string;
+-beforeAll(async () => { t = await login('viewer'); });
++beforeAll(async () => {
++  logStep('Customers, search & pagination: suite starting');
++  t = await login('viewer');
++});
+ 
+ describe('Customers, search & pagination', () => {
+   it('API-CUS-01 default page returns 20 rows and total 120 (customers.csv row count)', async () => {
+diff --git a/qa/api/finance.test.ts b/qa/api/finance.test.ts
+index f681fa7..325ccaa 100644
+--- a/qa/api/finance.test.ts
++++ b/qa/api/finance.test.ts
+@@ -1,6 +1,7 @@
+ import { describe, it, expect, beforeAll } from 'vitest';
+ import { call, login } from '../lib/http';
+ import { oracleCustomers, oracleFixture, serverToday } from '../lib/oracle';
++import { logStep } from '../lib/log';
+ 
+ // Expected values come ONLY from the independent CSV oracle (qa/oracle/oracle.py).
+ const INR = 0.01;   // brief: INR 0.01
+@@ -11,12 +12,16 @@ const portfolios: Record<string, any> = {};
+ const goals: Record<string, any[]> = {};
+ 
+ beforeAll(async () => {
++  logStep('Finance (oracle vs API): suite starting, pulling portfolio + goals for every seeded customer');
+   t = await login('viewer');
+   O = oracleCustomers(serverToday());           // API derives "today" from server clock
+-  for (const c of Object.keys(O)) {
++  const ids = Object.keys(O);
++  for (const [i, c] of ids.entries()) {
+     portfolios[c] = (await call(`/customers/${c}/portfolio`, { token: t })).body;
+     goals[c] = (await call(`/customers/${c}/goals`, { token: t })).body;
++    if ((i + 1) % 30 === 0 || i + 1 === ids.length) logStep(`fetched ${i + 1}/${ids.length} customers`);
+   }
++  logStep('Finance: setup done, oracle and API responses cached for comparison');
+ });
+ 
+ const off = (exp: string, act: number | null) => (act === null ? Infinity : Math.abs(Number(exp) - act));
+diff --git a/qa/api/goals.test.ts b/qa/api/goals.test.ts
+index 936fa4b..9dd4193 100644
+--- a/qa/api/goals.test.ts
++++ b/qa/api/goals.test.ts
+@@ -1,6 +1,7 @@
+ import { describe, it, expect, beforeAll } from 'vitest';
+ import { call, login } from '../lib/http';
+ import { serverToday, addDays } from '../lib/oracle';
++import { logStep } from '../lib/log';
+ 
+ let t: string;
+ const C = 'C0003';
+@@ -9,7 +10,10 @@ const goal = (o: Record<string, unknown> = {}) => ({
+   targetDate: addDays(serverToday(), 365), ...o,
+ });
+ const post = (body: unknown, c = C) => call(`/customers/${c}/goals`, { method: 'POST', token: t, json: body });
+-beforeAll(async () => { t = await login('viewer'); });
++beforeAll(async () => {
++  logStep('Goal create - validation & boundaries: suite starting');
++  t = await login('viewer');
++});
+ 
+ describe('Goal create - validation & boundaries', () => {
+   it('API-GOAL-01 valid goal is created (201) and readable in the list with funded% = 1.00', async () => {
+diff --git a/qa/api/import.test.ts b/qa/api/import.test.ts
+index 166a9bb..17b51ec 100644
+--- a/qa/api/import.test.ts
++++ b/qa/api/import.test.ts
+@@ -1,18 +1,27 @@
+ import { describe, it, expect, beforeAll } from 'vitest';
+ import { call, login, csvFile, HEADER, uid } from '../lib/http';
+ import { execFileSync } from 'node:child_process';
++import { logStep } from '../lib/log';
+ 
+-const sql = (q: string) =>
+-  execFileSync('psql', [process.env.DATABASE_URL ?? 'postgresql://finpilot:finpilot@localhost:5432/finpilot', '-tAc', q]).toString().trim();
++const sql = (q: string) => {
++  logStep(`sql: ${q}`);
++  return execFileSync('psql', ['-d', process.env.DATABASE_URL ?? 'postgresql://finpilot:finpilot@localhost:5432/finpilot', '-tAc', q]).toString().trim();
++};
+ let t: string;
+-const upload = (name: string, body: string) =>
+-  call('/admin/imports/transactions', { method: 'POST', token: t, body: csvFile(name, body) });
++const upload = (name: string, body: string) => {
++  const rows = body.split('\n').length - 1;
++  logStep(`upload: ${name} (${rows} data row${rows === 1 ? '' : 's'})`);
++  return call('/admin/imports/transactions', { method: 'POST', token: t, body: csvFile(name, body) });
++};
+ const row = (id: string, o: Partial<Record<string, string>> = {}) => {
+   const r = { transaction_id: id, account_id: 'A00002', instrument_id: 'I0014', transaction_type: 'BUY',
+     trade_date: '2026-08-01', quantity: '2', price: '100', amount: '200', status: 'SETTLED', ...o };
+   return HEADER.split(',').map((k) => (r as any)[k]).join(',');
+ };
+-beforeAll(async () => { t = await login('admin'); });
++beforeAll(async () => {
++  logStep('Admin CSV import: suite starting');
++  t = await login('admin');
++});
+ 
+ describe('Admin CSV import', () => {
+   it('API-IMP-01 clean file: counts reconcile and rows are persisted', async () => {
+diff --git a/qa/lib/http.ts b/qa/lib/http.ts
+index f88a050..155482c 100644
+--- a/qa/lib/http.ts
++++ b/qa/lib/http.ts
+@@ -1,5 +1,7 @@
+ // Minimal HTTP client for black-box API tests. Retries 429 (global throttle) so that
+ // throttling never masks a functional result; it is tested separately.
++import { logStep, logWarn } from './log';
++
+ export const API = process.env.QA_API_URL ?? 'http://localhost:3001/api/v1';
+ export const ROOT = API.replace(/\/api\/v1$/, '');
+ 
+@@ -20,16 +22,20 @@ export async function call<T = any>(
+   let body = init.body;
+   if (init.json !== undefined) { headers.set('content-type', 'application/json'); body = JSON.stringify(init.json); }
+   const url = path.startsWith('http') ? path : `${API}${path}`;
++  const method = init.method ?? 'GET';
+   for (let attempt = 0; attempt < 6; attempt++) {
++    logStep(`${method} ${path}${attempt ? ` (retry ${attempt})` : ''}`);
+     const r = await fetch(url, { ...init, headers, body });
+     if (r.status === 429 && retry429) {
+       const wait = Number(r.headers.get('retry-after') ?? r.headers.get('x-ratelimit-reset-global') ?? 30);
++      logWarn(`${method} ${path} throttled (429) - waiting ${wait + 1}s before retrying`);
+       await new Promise((ok) => setTimeout(ok, (wait + 1) * 1000));
+       continue;
+     }
+     const text = await r.text();
+     let parsed: any = text;
+     try { parsed = JSON.parse(text); } catch { /* non-JSON body */ }
++    if (r.status >= 500) logWarn(`${method} ${path} -> ${r.status}`);
+     return { status: r.status, body: parsed, headers: r.headers };
+   }
+   throw new Error(`still throttled: ${path}`);
+@@ -37,7 +43,11 @@ export async function call<T = any>(
+ 
+ const cache: Record<string, string> = {};
+ export async function login(role: keyof typeof CREDS): Promise<string> {
+-  if (cache[role]) return cache[role];
++  if (cache[role]) {
++    logStep(`login: reusing cached ${role} token`);
++    return cache[role];
++  }
++  logStep(`login: authenticating as ${role}`);
+   const r = await call('/auth/login', { method: 'POST', json: CREDS[role] });
+   if (r.status !== 200) throw new Error(`login ${role} failed: ${r.status}`);
+   return (cache[role] = r.body.accessToken);
+diff --git a/qa/lib/log.ts b/qa/lib/log.ts
+new file mode 100644
+index 0000000..c835e2b
+--- /dev/null
++++ b/qa/lib/log.ts
+@@ -0,0 +1,28 @@
++// Shared logger for the QA suites. Every line goes to the console and is appended to
++// reports/logs/qa-run.log (override with QA_LOG_FILE), so a run can be reviewed afterwards.
++// Timestamps are relative to process start so a slow beforeAll (e.g. walking 120 customers
++// against the oracle) is easy to spot.
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const here = path.dirname(fileURLToPath(import.meta.url));
++export const LOG_FILE = process.env.QA_LOG_FILE ?? path.resolve(here, '../reports/logs/qa-run.log');
++fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
++
++const startedAt = Date.now();
++const elapsed = () => `+${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
++
++function write(level: 'INFO' | 'WARN', message: string): string {
++  const line = `[qa ${elapsed()}] ${level === 'WARN' ? 'WARN ' : ''}${message}`;
++  fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} ${level} ${message}\n`);
++  return line;
++}
++
++export function logStep(message: string): void {
++  console.log(write('INFO', message));
++}
++
++export function logWarn(message: string): void {
++  console.warn(write('WARN', message));
++}
+diff --git a/qa/lib/oracle.ts b/qa/lib/oracle.ts
+index 3964ae5..80b42a6 100644
+--- a/qa/lib/oracle.ts
++++ b/qa/lib/oracle.ts
+@@ -2,15 +2,20 @@
+ import { execFileSync } from 'node:child_process';
+ import { fileURLToPath } from 'node:url';
+ import path from 'node:path';
++import { logStep } from './log';
+ 
+ const here = path.dirname(fileURLToPath(import.meta.url));
+ export const ORACLE = process.env.QA_ORACLE ?? path.resolve(here, '../oracle/oracle.py');
+ export const CSV_DIR = path.resolve(here, '../../db/seed/data');
+ 
+ export function oracleCustomers(asOf: string): Record<string, any> {
+-  return JSON.parse(execFileSync('python3', [ORACLE, 'customers', CSV_DIR, asOf], { maxBuffer: 64e6 }).toString());
++  logStep(`oracle: computing all-customer snapshot from seed CSVs (as of ${asOf})`);
++  const out = JSON.parse(execFileSync('python3', [ORACLE, 'customers', CSV_DIR, asOf], { maxBuffer: 64e6 }).toString());
++  logStep(`oracle: got expected values for ${Object.keys(out).length} customers`);
++  return out;
+ }
+ export function oracleFixture(): any {
++  logStep('oracle: computing the brief\'s standalone fixture (as of 2026-06-30)');
+   return JSON.parse(execFileSync('python3', [ORACLE, 'fixture']).toString());
+ }
+ export const serverToday = () => new Date().toISOString().slice(0, 10);
+diff --git a/qa/mutation/run_mutation.sh b/qa/mutation/run_mutation.sh
+index d408ee4..2deb95c 100755
+--- a/qa/mutation/run_mutation.sh
++++ b/qa/mutation/run_mutation.sh
+@@ -4,7 +4,9 @@
+ set -uo pipefail
+ cd "$(dirname "$0")/../.."
+ M=$1; OUT=qa/reports/mutation/$M; mkdir -p $OUT
++log() { echo "[mutation $(date -u +%T)] $1" | tee -a $OUT/run.log; }
+ [ "$(git branch --show-current)" = "qa/mutation-disposable" ] || { echo "refusing: not on mutation branch"; exit 2; }
++log "starting mutant $M"
+ case $M in
+   M1) F=apps/api/src/goals/goals.service.ts
+       sed -i '0,/((funded \/ target) \* 100).toFixed(2)/s//((funded \/ target) * 100).toFixed(1)/' $F
+@@ -16,15 +18,28 @@ case $M in
+       sed -i 's/^  seenTxIds.add(raw.transaction_id);/  \/\/ MUTANT M3: seenTxIds.add(raw.transaction_id);/' $F
+       UNIT="src/database src/admin"; API_T="API-IMP-01|API-IMP-02|API-IMP-03";;
+ esac
++log "diff written to $OUT/mutation.diff"
+ git diff > $OUT/mutation.diff
+-restart_api() { pkill -f "node dist/main"; (cd apps/api && npx nest build >/dev/null 2>&1); (cd apps/api && set -a && . ../../.env && set +a && setsid nohup node dist/main >> /tmp/api-mut.log 2>&1 < /dev/null &); until curl -sf localhost:3001/api/v1/health >/dev/null; do sleep 0.3; done; }
++# pkill is missing in Git Bash on Windows; fall back to killing whatever listens on :3001.
++# Waiting for the old server to go down matters: otherwise the health check below passes
++# against the stale process and the API suite silently tests unmutated code.
++stop_api() {
++  if command -v pkill >/dev/null 2>&1; then pkill -f "node dist/main"
++  else powershell.exe -NoProfile -Command "Get-NetTCPConnection -LocalPort 3001 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id \$_.OwningProcess -Force }"; fi
++  while curl -sf localhost:3001/api/v1/health >/dev/null; do sleep 0.3; done
++}
++restart_api() { log "restarting api"; stop_api; log "old api stopped, rebuilding"; (cd apps/api && npx nest build >/dev/null 2>&1); (cd apps/api && set -a && . ../../.env && set +a && nohup node dist/main >> /tmp/api-mut.log 2>&1 < /dev/null &); until curl -sf localhost:3001/api/v1/health >/dev/null; do sleep 0.3; done; log "api is up"; }
+ suite() { # $1 = label
++  log "[$1] running unit suite ($UNIT)"
+   (cd apps/api && npx vitest run $UNIT --reporter=json --outputFile=../../$OUT/unit-$1.json >/dev/null 2>&1)
++  log "[$1] resetting db, waiting out the rate-limit window"
+   bash qa/scripts/reset-db.sh >/dev/null 2>&1; sleep 61
++  log "[$1] running api suite (tests matching: $API_T)"
+   (cd qa && npx vitest run -t "$API_T" --reporter=json --outputFile=reports/mutation/$M/api-$1.json >/dev/null 2>&1)
+   for f in $OUT/unit-$1.json $OUT/api-$1.json; do python3 -c "
+ import json,sys;d=json.load(open('$f'))
+ fails=[a['title'] for r in d['testResults'] for a in r['assertionResults'] if a['status']=='failed']
+ print('  $1', '$f'.split('/')[-1].split('-')[0], 'run',d['numTotalTests']-d['numPendingTests'],'failed',len(fails)); [print('     x',t[:90]) for t in fails]"; done; }
+-echo "== $M mutated ($F)"; restart_api; suite mutated
+-git checkout -- $F; echo "== $M reverted"; restart_api; suite reverted
++log "== $M mutated ($F)"; restart_api; suite mutated
++git checkout -- $F; log "== $M reverted"; restart_api; suite reverted
++log "mutant $M done - results in $OUT"
+diff --git a/qa/oracle/oracle.py b/qa/oracle/oracle.py
+index e410a45..206af39 100644
+--- a/qa/oracle/oracle.py
++++ b/qa/oracle/oracle.py
+@@ -15,6 +15,11 @@ getcontext().prec = 40
+ ZERO = D(0)
+ 
+ 
++def log(msg):
++    """Progress line to stderr - stdout carries only the JSON result."""
++    print(f"[oracle] {msg}", file=sys.stderr)
++
++
+ def pct(n, d):
+     """n/d*100, zero-safe (never NaN/Infinity)."""
+     return (n / d * 100) if d > 0 else ZERO
+@@ -85,9 +90,11 @@ def fixture():
+ 
+ 
+ def load(csv_dir, as_of):
++    log(f"loading seed CSVs from {csv_dir} (as_of={as_of})")
+     rd = lambda f: list(csv.DictReader(open(f"{csv_dir}/{f}.csv", newline="")))
+     inst = {r["instrument_id"]: r for r in rd("instruments")}
+     acct = {r["account_id"]: r for r in rd("accounts")}
++    log(f"{len(inst)} instruments, {len(acct)} accounts")
+     by_cust = collections.defaultdict(list)
+     for h in rd("holdings_snapshot"):
+         i = inst[h["instrument_id"]]
+@@ -113,13 +120,16 @@ def load(csv_dir, as_of):
+             continue
+         cell = flows[acct[t["account_id"]]["customer_id"]][t["trade_date"][:7]]
+         cell[0 if t["transaction_type"] == "BUY" else 1] += abs(D(t["amount"]))
++    customer_ids = sorted({r["customer_id"] for r in rd("customers")})
++    log(f"computing portfolio, goals and cash flow for {len(customer_ids)} customers")
+     res = {}
+-    for c in sorted({r["customer_id"] for r in rd("customers")}):
++    for c in customer_ids:
+         p = portfolio(by_cust.get(c, []))
+         res[c] = {"portfolio": p,
+                   "goals": {g["id"]: goal(g["target"], g["funded"], g["date"], as_of) for g in goals.get(c, [])},
+                   "goal_aggregate_pct": aggregate_goal_pct([(g["target"], g["funded"]) for g in goals.get(c, [])]),
+                   "cashflow": {m: {"buy": v[0], "sell": v[1], "net": v[1] - v[0]} for m, v in sorted(flows[c].items())}}
++    log(f"done - {len(res)} customers computed")
+     return res
+ 
+ 
+diff --git a/qa/package.json b/qa/package.json
+index 41b3733..ecdca00 100644
+--- a/qa/package.json
++++ b/qa/package.json
+@@ -7,7 +7,7 @@
+     "reset-db": "bash scripts/reset-db.sh",
+     "test:api": "vitest run --config vitest.config.ts",
+     "test:oracle": "python3 oracle/oracle.py fixture",
+-    "test:sql": "psql \"${DATABASE_URL:-postgresql://finpilot:finpilot@localhost:5432/finpilot}\" -f oracle/assertions.sql",
++    "test:sql": "psql -d \"${DATABASE_URL:-postgresql://finpilot:finpilot@localhost:5432/finpilot}\" -f oracle/assertions.sql",
+     "test:ui": "playwright test",
+     "test:gate": "vitest run --config vitest.config.ts -t \"^(?!.*\\[DEF-).*$\"",
+     "perf:steady": "node perf/load.mjs steady 60 1.5"
+diff --git a/qa/perf/gen_scale.py b/qa/perf/gen_scale.py
+index 9c5a9b2..8354eeb 100644
+--- a/qa/perf/gen_scale.py
++++ b/qa/perf/gen_scale.py
+@@ -8,7 +8,9 @@ Usage: gen_scale.py <transactions.csv> <out.csv> [copies=9]"""
+ import csv, sys
+ src, out = sys.argv[1], sys.argv[2]
+ k = int(sys.argv[3]) if len(sys.argv) > 3 else 9
++print(f"[gen_scale] reading {src}")
+ rows = list(csv.DictReader(open(src, newline="")))
++print(f"[gen_scale] {len(rows)} source rows, cloning x{k} into {out}")
+ with open(out, "w", newline="") as f:
+     w = csv.DictWriter(f, fieldnames=rows[0].keys()); w.writeheader()
+     for c in range(1, k + 1):
+diff --git a/qa/perf/load.mjs b/qa/perf/load.mjs
+index aa2aa91..f14c6e3 100644
+--- a/qa/perf/load.mjs
++++ b/qa/perf/load.mjs
+@@ -5,8 +5,15 @@
+ import fs from 'node:fs';
+ const API = process.env.QA_API_URL ?? 'http://127.0.0.1:3001/api/v1';   // IPv4: one throttle bucket per route
+ const [scenario = 'steady', dur = '60', rps = '1.5'] = process.argv.slice(2);
++fs.mkdirSync('reports/logs', { recursive: true });
++const log = (msg) => {
++  console.log(`[load +${process.uptime().toFixed(1)}s] ${msg}`);
++  fs.appendFileSync('reports/logs/perf.log', `${new Date().toISOString()} [${scenario}] ${msg}\n`);
++};
++log(`scenario=${scenario} duration=${dur}s target=${rps} rps against ${API}`);
+ const login = await fetch(`${API}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' },
+   body: JSON.stringify({ email: 'viewer@finpilot.test', password: 'Viewer#2026' }) }).then((r) => r.json());
++log('logged in, warming up the request mix');
+ const H = { Authorization: `Bearer ${login.accessToken}` };
+ const ids = Array.from({ length: 120 }, (_, i) => `C${String(i + 1).padStart(4, '0')}`);
+ const mix = [
+@@ -25,20 +32,26 @@ async function one(path) {
+ }
+ const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? +s[Math.min(s.length - 1, Math.floor(p * s.length))].toFixed(1) : null; };
+ if (scenario === 'steady') {
++  log(`steady: sending one request every ${(1000 / Number(rps)).toFixed(0)}ms for ${dur}s`);
+   const end = Date.now() + Number(dur) * 1000; const gap = 1000 / Number(rps); const inflight = [];
+   while (Date.now() < end) { inflight.push(one(mix[Math.floor(Math.random() * mix.length)]())); await new Promise((r) => setTimeout(r, gap)); }
+   await Promise.all(inflight);
++  log(`steady: done, ${samples.length} requests sent`);
+ } else if (scenario === 'ramp') {
+   // closed-loop virtual users, stages of `dur` seconds each: 5 -> 10 -> 20 VUs (P2)
+   for (const vus of [5, 10, 20]) {
++    log(`ramp: stage vu${vus} - ${vus} virtual users for ${dur}s`);
+     const end = Date.now() + Number(dur) * 1000; const stage = `vu${vus}`;
+     await Promise.all(Array.from({ length: vus }, async () => {
+       while (Date.now() < end) { const n = samples.length; await one(mix[Math.floor(Math.random() * mix.length)]()); samples[n] && (samples[samples.length - 1].stage = stage); }
+     }));
++    log(`ramp: stage vu${vus} done, ${samples.length} requests sent so far`);
+   }
+ } else if (scenario === 'burst') {
+   const n = Number(dur);
++  log(`burst: firing ${n} requests at once`);
+   await Promise.all(Array.from({ length: n }, (_, i) => one(mix[i % mix.length]())));
++  log('burst: fired, polling for recovery after the throttle window');
+   const rec = []; // recovery: poll until a 200 comes back after the window resets
+   const t0 = Date.now();
+   while (Date.now() - t0 < 75_000) { const r = await fetch(`${API}/customers?limit=1`, { headers: H }); rec.push({ dt: Date.now() - t0, s: r.status }); if (r.status === 200) break; await new Promise((ok) => setTimeout(ok, 2000)); }
+@@ -56,6 +69,7 @@ const summary = {
+   stages: Object.fromEntries(['vu5', 'vu10', 'vu20'].map((st) => { const v = samples.filter((s) => s.stage === st); const o = v.filter((s) => s.status === 200);
+     return [st, { n: v.length, ok: o.length, r429: v.filter((s) => s.status === 429).length, r5xx: v.filter((s) => s.status >= 500).length, p50: q(o.map((s) => s.ms), 0.5), p95: q(o.map((s) => s.ms), 0.95), p99: q(o.map((s) => s.ms), 0.99) }]; }).filter(([, v]) => v.n)),
+ };
++log('writing summary + raw samples to disk');
+ fs.mkdirSync('reports', { recursive: true });
+ const f = `reports/perf-${scenario}-${Date.now()}.json`;
+ fs.writeFileSync(f, JSON.stringify({ summary, samples }, null, 1));
+diff --git a/qa/perf/resources.sh b/qa/perf/resources.sh
+index ecf1b9e..c04baa6 100755
+--- a/qa/perf/resources.sh
++++ b/qa/perf/resources.sh
+@@ -1,8 +1,10 @@
+ #!/usr/bin/env bash
+ # Samples CPU% and RSS of the API (node dist/main) and postgres every 2s. Usage: resources.sh <seconds> <out.csv>
++echo "[resources] sampling api + postgres every 2s for $1s -> $2" >&2
+ end=$((SECONDS+$1)); echo "ts,api_cpu,api_rss_mb,pg_cpu_total,pg_rss_mb_total" > "$2"
+ while [ $SECONDS -lt $end ]; do
+   a=$(ps -C node -o pid=,pcpu=,rss=,args= | grep "dist/main" | awk '{c+=$2; r+=$3} END {printf "%.1f,%.1f", c, r/1024}')
+   p=$(ps -C postgres -o pcpu=,rss= | awk '{c+=$1; r+=$2} END {printf "%.1f,%.1f", c, r/1024}')
+   echo "$(date -u +%T),$a,$p" >> "$2"; sleep 2
+ done
++echo "[resources] done, $(( $1 / 2 )) samples written to $2" >&2
+diff --git a/qa/perf/scale_measure.sh b/qa/perf/scale_measure.sh
+index ac8eebe..746bb60 100755
+--- a/qa/perf/scale_measure.sh
++++ b/qa/perf/scale_measure.sh
+@@ -2,10 +2,15 @@
+ # Measures one query + one API path. Usage: scale_measure.sh <label> <out.txt>
+ set -e; L=$1; O=$2; export PGPASSWORD=finpilot
+ { echo "== $L  $(date -u +%FT%TZ)"
++  echo "-- row count --"
+   psql -h localhost -U finpilot -d finpilot -tAc "select 'tx_rows', count(*) from transactions"
++  echo "-- cashflow view, 3 runs --"
+   for i in 1 2 3; do psql -h localhost -U finpilot -d finpilot -tAc "explain (analyze, format json) select * from v_monthly_net_flows where customer_id='C0002'" | python3 -c "import sys,json;print('cashflow_view_exec_ms', json.load(sys.stdin)[0]['Execution Time'])"; done
++  echo "-- ledger aggregate, 3 runs --"
+   for i in 1 2 3; do psql -h localhost -U finpilot -d finpilot -tAc "explain (analyze, format json) select a.customer_id, count(*), sum(amount) from transactions t join accounts a using(account_id) where t.status='SETTLED' group by 1" | python3 -c "import sys,json;print('ledger_agg_exec_ms', json.load(sys.stdin)[0]['Execution Time'])"; done
++  echo "-- logging in, then 40x GET /transactions --"
+   T=$(curl -s -X POST 127.0.0.1:3001/api/v1/auth/login -H 'content-type: application/json' -d '{"email":"viewer@finpilot.test","password":"Viewer#2026"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['accessToken'])")
+   for i in $(seq 1 40); do curl -s -o /dev/null -w "%{time_total}\n" -H "Authorization: Bearer $T" "127.0.0.1:3001/api/v1/customers/C0002/transactions?page=1&limit=50"; done | sort -n | awk '{a[NR]=$1} END{printf "api_tx_C0002 n=%d p50_ms=%.1f p95_ms=%.1f\n", NR, a[int(NR*0.5)]*1000, a[int(NR*0.95)]*1000}'
+   curl -s -H "Authorization: Bearer $T" "127.0.0.1:3001/api/v1/customers/C0002/transactions?page=1&limit=1" | python3 -c "import sys,json;d=json.load(sys.stdin);print('api_tx_C0002_total', d.get('meta',{}).get('total'))"
++  echo "== $L done =="
+ } | tee -a "$O"
+diff --git a/qa/scripts/ci-local.sh b/qa/scripts/ci-local.sh
+index 89ec3e9..70dff5e 100755
+--- a/qa/scripts/ci-local.sh
++++ b/qa/scripts/ci-local.sh
+@@ -5,7 +5,12 @@ set -o pipefail
+ cd "$(dirname "$0")/../.."; LOG=${1:-qa/reports/ci-local.log}; : > "$LOG"
+ P='^(?!.*\[DEF).*$'
+ step() { echo "### STEP: $1  ($(date -u +%T))" | tee -a "$LOG"; shift; if "$@" >> "$LOG" 2>&1; then echo "    PASS" | tee -a "$LOG"; else echo "    FAIL (exit $?)" | tee -a "$LOG"; echo "CI RESULT: FAILED" | tee -a "$LOG"; exit 1; fi; }
+-restart_api() { pkill -f "node dist/main"; (cd apps/api && npx nest build) && (cd apps/api && set -a && . ../../.env && set +a && setsid nohup node dist/main > /tmp/api-ci.log 2>&1 < /dev/null &) ; for i in $(seq 1 60); do curl -sf localhost:3001/api/v1/health && return 0; sleep 1; done; return 1; }
++stop_api() {
++  if command -v pkill >/dev/null 2>&1; then pkill -f "node dist/main"
++  else powershell.exe -NoProfile -Command "Get-NetTCPConnection -LocalPort 3001 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id \$_.OwningProcess -Force }"; fi
++  while curl -sf localhost:3001/api/v1/health >/dev/null; do sleep 0.3; done
++}
++restart_api() { stop_api; (cd apps/api && npx nest build) && (cd apps/api && set -a && . ../../.env && set +a && nohup node dist/main > /tmp/api-ci.log 2>&1 < /dev/null &) ; for i in $(seq 1 60); do curl -sf localhost:3001/api/v1/health && return 0; sleep 1; done; return 1; }
+ echo "git: $(git rev-parse --short HEAD) branch $(git branch --show-current)" | tee -a "$LOG"
+ step "install (frozen lockfile)" pnpm install --frozen-lockfile
+ step "build shared" pnpm --filter @finpilot/shared build
+@@ -18,6 +23,6 @@ step "existing api e2e" pnpm --fail-if-no-match --filter api test:e2e
+ step "build + start api" restart_api
+ step "smoke" bash -c "curl -sf localhost:3001/api/v1/health && curl -sf -X POST localhost:3001/api/v1/auth/login -H 'content-type: application/json' -d '{\"email\":\"viewer@finpilot.test\",\"password\":\"Viewer#2026\"}' >/dev/null"
+ step "oracle fixture" python3 qa/oracle/oracle.py fixture
+-step "sql assertions" bash -c "psql postgresql://finpilot:finpilot@localhost:5432/finpilot -tA -F, -f qa/oracle/assertions.sql | tee /tmp/sqla.csv && ! awk -F, 'NF==3 && \$3 != 0' /tmp/sqla.csv | grep -q ."
++step "sql assertions" bash -c "psql -d postgresql://finpilot:finpilot@localhost:5432/finpilot -tA -F, -f qa/oracle/assertions.sql | tee /tmp/sqla.csv && ! awk -F, 'NF==3 && \$3 != 0' /tmp/sqla.csv | grep -q ."
+ step "api black-box (gate)" bash -c "sleep 61; cd qa && npx vitest run -t '$P'"
+ echo "CI RESULT: PASSED" | tee -a "$LOG"
+diff --git a/qa/ui/finpilot.spec.ts b/qa/ui/finpilot.spec.ts
+index 6c20274..603e6f7 100644
+--- a/qa/ui/finpilot.spec.ts
++++ b/qa/ui/finpilot.spec.ts
+@@ -2,21 +2,25 @@ import { test, expect, type Page } from '@playwright/test';
+ import { execFileSync } from 'node:child_process';
+ import path from 'node:path';
+ import { fileURLToPath } from 'node:url';
++import { logStep } from '../lib/log';
+ const __dirname = path.dirname(fileURLToPath(import.meta.url));
+ 
+ const ORACLE = path.resolve(__dirname, '../oracle/oracle.py');
+ const CSV = path.resolve(__dirname, '../../db/seed/data');
++logStep('UI E2E: computing oracle snapshot once for the whole run');
+ const oracle = JSON.parse(execFileSync('python3', [ORACLE, 'customers', CSV, new Date().toISOString().slice(0, 10)]).toString());
+ const inrText = (v: string) => new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+   .format(Math.round(Number(v) * 100) / 100);
+ 
+ async function login(page: Page, who: 'viewer' | 'admin') {
++  logStep(`UI: logging in as ${who}`);
+   const pw = who === 'viewer' ? 'Viewer#2026' : 'Admin#2026';
+   await page.goto('/login');
+   await page.getByLabel('Email').fill(`${who}@finpilot.test`);
+   await page.getByLabel('Password').fill(pw);
+   await page.locator('button[type="submit"]').click();
+   await expect(page.getByRole('heading', { level: 1, name: 'Customers' })).toBeVisible();
++  logStep(`UI: ${who} is signed in and on the Customers page`);
+ }
+ 
+ test('UI-E2E-01 viewer logs in and lands on Customers', async ({ page }) => {
+@@ -106,8 +110,10 @@ test('UI-E2E-11 admin uploads a CSV and sees reconciled counts', async ({ page }
+   const id = `UIE${Date.now()}`;
+   const csv = 'transaction_id,account_id,instrument_id,transaction_type,trade_date,quantity,price,amount,status\n'
+     + `${id}A,A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED\n${id}B,A00002,I9999,BUY,2026-08-01,1,10,10,SETTLED\n`;
++  logStep(`UI-E2E-11: uploading a 2-row CSV (1 clean row, 1 bad instrument FK as ${id}B)`);
+   await page.getByLabel('CSV file').setInputFiles({ name: 'ui-e2e.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+   await page.locator('[data-action="run-import"]').click();
++  logStep('UI-E2E-11: import submitted, checking the reconciled summary');
+   await expect(page.locator('main')).toContainText(/imported/i);
+   await expect(page.locator('main')).toContainText(`${id}B`);
+ });

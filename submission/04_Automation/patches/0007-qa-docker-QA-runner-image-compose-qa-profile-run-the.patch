@@ -1,0 +1,322 @@
+From da60826642fab8257ea25ffd1331511830f8a38b Mon Sep 17 00:00:00 2001
+From: Dipranjan Upadhyay <medipranjan@gmail.com>
+Date: Mon, 7 Dec 2026 18:33:07 +0530
+Subject: [PATCH 07/12] qa(docker): QA runner image + compose `qa` profile -
+ run the whole qa.yml pipeline from a clean clone
+
+qa/Dockerfile bundles Node 22/pnpm, the full workspace, python3, psql and Playwright Chromium.
+qa/scripts/docker-qa.sh runs the gate / known-defects / all modes against the compose
+postgres, api and web containers; reports go to ./qa/reports on the host.
+
+- localhost:3000 is forwarded to web:3000 (socat): the production web container sets a Secure
+  session cookie, which Chromium only accepts from https or localhost origins.
+- reset-db.sh: .env is now optional (env vars come from compose/CI).
+- .gitattributes: *.sh and Dockerfiles stay LF on Windows checkouts (autocrlf would break bash).
+---
+ .dockerignore           |   3 +-
+ .gitattributes          |   4 ++
+ README.md               |  26 +++++++++
+ docker-compose.yml      |  28 ++++++++++
+ qa/Dockerfile           |  49 ++++++++++++++++
+ qa/scripts/docker-qa.sh | 121 ++++++++++++++++++++++++++++++++++++++++
+ qa/scripts/reset-db.sh  |   4 +-
+ 7 files changed, 233 insertions(+), 2 deletions(-)
+ create mode 100644 .gitattributes
+ create mode 100644 qa/Dockerfile
+ create mode 100755 qa/scripts/docker-qa.sh
+
+diff --git a/.dockerignore b/.dockerignore
+index 63b18dc..7264d89 100644
+--- a/.dockerignore
++++ b/.dockerignore
+@@ -8,4 +8,5 @@
+ .env*
+ *.md
+ Dockerfile*
+-docker-compose*.yml
+\ No newline at end of file
++docker-compose*.yml
++qa/reports
+\ No newline at end of file
+diff --git a/.gitattributes b/.gitattributes
+new file mode 100644
+index 0000000..10b6ab9
+--- /dev/null
++++ b/.gitattributes
+@@ -0,0 +1,4 @@
++# Shell scripts run inside Linux containers: keep LF even on Windows checkouts (core.autocrlf=true),
++# otherwise bash fails with "$'\r': command not found".
++*.sh text eol=lf
++Dockerfile text eol=lf
+diff --git a/README.md b/README.md
+index 208767f..da0b34f 100644
+--- a/README.md
++++ b/README.md
+@@ -214,6 +214,32 @@ docker compose down
+ docker compose down -v
+ ```
+ 
++### Running the QA Suite in Docker
++
++The QA suite has its own image ([`qa/Dockerfile`](qa/Dockerfile)). It bundles Node 22, pnpm, Python 3, `psql` and Playwright Chromium, so a fresh clone needs only Docker. It runs the same steps as [`.github/workflows/qa.yml`](.github/workflows/qa.yml) against the `postgres`, `api` and `web` containers. The `qa` service is behind a Compose profile, so a plain `docker compose up` does not start it.
++
++```bash
++git clone <repo-url> finpilot && cd finpilot
++git checkout qa/sdet-assessment
++
++docker compose --profile qa build                  # app images + QA runner (first build takes a few minutes)
++docker compose --profile qa run --rm qa            # gate, then known-defects
++docker compose --profile qa run --rm qa gate       # PR gate only
++docker compose --profile qa run --rm qa known-defects
++docker compose --profile qa run --rm qa bash       # shell in the runner, e.g. to run one spec
++docker compose --profile qa down                   # stop everything afterwards
++```
++
++| Mode            | Steps                                                                                                                         | Exit code                                         |
++| --------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
++| `gate`          | lint, type-check, unit tests without `[DEF-xxx]`, reset + migrate + seed, API e2e, smoke, finance oracle, SQL assertions, API black-box gate subset | Non-zero at the first failing step                |
++| `known-defects` | Full API suite including `[DEF-xxx]` reproductions, then Playwright UI E2E (DB reset before each)                             | Non-zero while the documented defects are open    |
++| `all` (default) | `gate`, then `known-defects`                                                                                                  | The gate's result; known-defects is report-only   |
++
++Reports (JUnit, JSON, the Playwright HTML report and screenshots, and `docker-qa.log`) are written to `./qa/reports` on the host.
++
++> **Note:** The QA runner resets the database in the shared `pgdata` volume. Run `docker compose down -v` afterwards to get back to a freshly seeded state.
++
+ ---
+ 
+ ## 7. Local Bare-Metal Development
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 2d4dd53..7437166 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -53,5 +53,33 @@ services:
+     depends_on:
+       - api
+ 
++  # QA runner (qa/Dockerfile). Opt-in via the `qa` profile, so `docker compose up` is unchanged.
++  #   docker compose --profile qa build
++  #   docker compose --profile qa run --rm qa              # gate + known-defects
++  #   docker compose --profile qa run --rm qa gate         # PR gate only
++  # Reports land in ./qa/reports on the host.
++  qa:
++    profiles: ['qa']
++    build:
++      context: .
++      dockerfile: qa/Dockerfile
++    environment:
++      DATABASE_URL: postgresql://${POSTGRES_USER:-finpilot}:${POSTGRES_PASSWORD:-finpilot}@postgres:5432/${POSTGRES_DB:-finpilot}
++      JWT_SECRET: ${JWT_SECRET:-finpilot-super-secure-production-jwt-secret-key-32chars}
++      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
++      NODE_ENV: test
++      QA_API_URL: http://api:3001/api/v1
++      QA_WEB_URL: http://localhost:3000
++      QA_WEB_UPSTREAM: web:3000
++    volumes:
++      - ./qa/reports:/repo/qa/reports
++    depends_on:
++      postgres:
++        condition: service_healthy
++      api:
++        condition: service_started
++      web:
++        condition: service_started
++
+ volumes:
+   pgdata:
+diff --git a/qa/Dockerfile b/qa/Dockerfile
+new file mode 100644
+index 0000000..de186a7
+--- /dev/null
++++ b/qa/Dockerfile
+@@ -0,0 +1,49 @@
++# ── FinPilot QA runner ───────────────────────────────────────────────────────
++# Everything .github/workflows/qa.yml needs, in one image: Node 22 + pnpm, the full
++# workspace (dev deps, for lint/type-check/unit/e2e/migrate/seed), python3 (oracle),
++# psql (SQL assertions, import checks) and Playwright Chromium (UI E2E).
++#
++# Not meant to be run on its own: use the `qa` service in docker-compose.yml, which
++# wires it to the postgres/api/web containers:
++#   docker compose --profile qa build
++#   docker compose --profile qa run --rm qa            # gate + known-defects (default)
++#   docker compose --profile qa run --rm qa gate       # PR gate only
++# See qa/scripts/docker-qa.sh for the modes.
++FROM node:22-bookworm-slim
++
++RUN apt-get update \
++ && apt-get install -y --no-install-recommends \
++      bash ca-certificates curl python3 postgresql-client socat \
++ && rm -rf /var/lib/apt/lists/*
++
++ENV PNPM_HOME="/pnpm"
++ENV PATH="$PNPM_HOME:$PATH"
++ENV npm_config_store_dir=/pnpm/store
++ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
++ENV NEXT_TELEMETRY_DISABLED=1
++ENV CI=1
++RUN corepack enable && corepack prepare pnpm@11.10.0 --activate
++
++WORKDIR /repo
++
++# Manifests first so the dependency layers are cached across source edits
++COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
++COPY packages/shared/package.json ./packages/shared/
++COPY apps/api/package.json ./apps/api/
++COPY apps/web/package.json ./apps/web/
++COPY qa/package.json ./qa/
++
++RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
++    pnpm install --frozen-lockfile
++
++# Chromium matching the pinned @playwright/test version, plus its OS libraries
++RUN pnpm --filter @finpilot/qa exec playwright install --with-deps chromium \
++ && rm -rf /var/lib/apt/lists/*
++
++COPY . .
++# Clones made on Windows before .gitattributes existed may carry CRLF shell scripts
++RUN find qa -name '*.sh' -exec sed -i 's/\r$//' {} + \
++ && pnpm --filter @finpilot/shared build
++
++ENTRYPOINT ["bash", "qa/scripts/docker-qa.sh"]
++CMD ["all"]
+diff --git a/qa/scripts/docker-qa.sh b/qa/scripts/docker-qa.sh
+new file mode 100755
+index 0000000..611da6e
+--- /dev/null
++++ b/qa/scripts/docker-qa.sh
+@@ -0,0 +1,121 @@
++#!/usr/bin/env bash
++# Entrypoint of the QA runner image (qa/Dockerfile). Runs the steps of .github/workflows/qa.yml
++# against the postgres / api / web containers of docker-compose.yml.
++#
++#   gate            lint, type-check, unit (minus [DEF-xxx]), reset+migrate+seed, existing API e2e,
++#                   smoke, finance oracle, SQL assertions, API black-box (gate subset).
++#                   Stops at the first failing step; non-zero exit on failure.
++#   known-defects   full API suite incl. [DEF-xxx] reproductions, then Playwright UI E2E.
++#                   Runs every step; non-zero exit if any failed (expected while defects are open).
++#   all (default)   gate, then known-defects. Exit code is the gate's, as in CI
++#                   (known-defects is reported, not blocking).
++#   anything else   executed as a command, e.g. `bash` or `pnpm --filter @finpilot/qa test:ui`.
++#
++# Reports (JUnit, JSON, Playwright HTML, logs) are written to qa/reports.
++set -uo pipefail
++cd "$(dirname "$0")/../.."
++
++: "${DATABASE_URL:?DATABASE_URL must be set}"
++export QA_API_URL=${QA_API_URL:-http://api:3001/api/v1}
++export QA_WEB_URL=${QA_WEB_URL:-http://localhost:3000}
++GATE='^(?!.*\[DEF).*$'
++REPORTS=qa/reports
++LOG=$REPORTS/docker-qa.log
++mkdir -p "$REPORTS"
++
++# The web container runs NODE_ENV=production, so its session cookie is `Secure`. Chromium only
++# stores Secure cookies from https or http://localhost, not http://web:3000. Forward
++# localhost:3000 -> web:3000 so the browser sees a localhost origin.
++if [ -n "${QA_WEB_UPSTREAM:-}" ]; then
++  socat TCP-LISTEN:3000,fork,reuseaddr "TCP:${QA_WEB_UPSTREAM}" &
++fi
++
++FAILED=()
++step() { # step <strict 0|1> <name> <cmd...>
++  local strict=$1 name=$2; shift 2
++  echo "### STEP: $name  ($(date -u +%T))" | tee -a "$LOG"
++  if "$@" 2>&1 | tee -a "$LOG"; then
++    echo "    PASS: $name" | tee -a "$LOG"
++  else
++    echo "    FAIL: $name" | tee -a "$LOG"
++    FAILED+=("$name")
++    [ "$strict" = 1 ] && return 1
++  fi
++  return 0
++}
++
++wait_for() { # wait_for <url> <seconds>
++  echo "waiting for $1 ..."
++  for _ in $(seq 1 "$2"); do curl -sf -o /dev/null "$1" && return 0; sleep 1; done
++  echo "timed out waiting for $1" >&2; return 1
++}
++
++reset_db() { bash qa/scripts/reset-db.sh; }
++smoke() {
++  curl -sf "$QA_API_URL/health" && echo &&
++  curl -sf -o /dev/null -X POST "$QA_API_URL/auth/login" -H 'content-type: application/json' \
++    -d '{"email":"viewer@finpilot.test","password":"Viewer#2026"}'
++}
++oracle_fixture() { python3 qa/oracle/oracle.py fixture | tee "$REPORTS/oracle-fixture.json"; }
++sql_assertions() {
++  psql "$DATABASE_URL" -tA -F, -f qa/oracle/assertions.sql | tee "$REPORTS/sql-assertions.csv" &&
++  ! awk -F, 'NF==3 && $3 != 0' "$REPORTS/sql-assertions.csv" | grep -q .
++}
++unit_api() {
++  pnpm --fail-if-no-match --filter api exec vitest run -t "$GATE" \
++    --reporter=default --reporter=junit --outputFile.junit=../../qa/reports/api-unit-junit.xml
++}
++unit_web() {
++  pnpm --fail-if-no-match --filter @finpilot/web exec vitest run -t "$GATE" \
++    --reporter=default --reporter=junit --outputFile.junit=../../qa/reports/web-unit-junit.xml
++}
++blackbox_gate() {
++  # Let the API's global rate-limit window (100 req/min) reset after the steps above.
++  sleep "${QA_THROTTLE_COOLDOWN:-61}"
++  pnpm --fail-if-no-match --filter @finpilot/qa exec vitest run -t "$GATE"
++}
++
++run_gate() {
++  wait_for "$QA_API_URL/health" 180 || return 1
++  step 1 "lint"                         pnpm lint                                         &&
++  step 1 "type-check"                   pnpm type-check                                   &&
++  step 1 "unit api (gate)"              unit_api                                          &&
++  step 1 "unit web (gate)"              unit_web                                          &&
++  step 1 "reset + migrate + seed"       reset_db                                          &&
++  step 1 "existing api e2e"             pnpm --fail-if-no-match --filter api test:e2e     &&
++  step 1 "smoke"                        smoke                                             &&
++  step 1 "oracle fixture"               oracle_fixture                                    &&
++  step 1 "sql assertions"               sql_assertions                                    &&
++  step 1 "api black-box (gate)"         blackbox_gate
++}
++
++run_known_defects() {
++  wait_for "$QA_API_URL/health" 180 || return 1
++  wait_for "$QA_WEB_URL/login" 180 || return 1
++  step 0 "reset + migrate + seed"       reset_db
++  step 0 "full API suite incl. [DEF-xxx]" pnpm --fail-if-no-match --filter @finpilot/qa test:api
++  step 0 "reset + migrate + seed"       reset_db
++  step 0 "UI E2E (Playwright)"          pnpm --fail-if-no-match --filter @finpilot/qa test:ui
++  [ ${#FAILED[@]} -eq 0 ]
++}
++
++summary() { # summary <label> <status>
++  if [ "$2" = 0 ]; then echo "QA RESULT ($1): PASSED" | tee -a "$LOG"
++  else echo "QA RESULT ($1): FAILED - ${FAILED[*]:-see log}" | tee -a "$LOG"; fi
++}
++
++mode=${1:-all}
++case "$mode" in gate|known-defects|all) : > "$LOG" ;; esac
++case "$mode" in
++  gate)
++    run_gate; rc=$?; summary gate $rc; exit $rc ;;
++  known-defects)
++    run_known_defects; rc=$?; summary known-defects $rc; exit $rc ;;
++  all)
++    run_gate; rc=$?; summary gate $rc
++    [ $rc -ne 0 ] && exit $rc
++    run_known_defects; kd=$?; summary "known-defects, not blocking" $kd
++    exit 0 ;;
++  *)
++    exec "$@" ;;
++esac
+diff --git a/qa/scripts/reset-db.sh b/qa/scripts/reset-db.sh
+index 3fc62ad..807d47c 100755
+--- a/qa/scripts/reset-db.sh
++++ b/qa/scripts/reset-db.sh
+@@ -2,7 +2,9 @@
+ # Drop and rebuild the FinPilot schema, then re-seed. Destroys local data.
+ set -euo pipefail
+ cd "$(dirname "$0")/../.."
+-set -a; source .env; set +a
++# .env is optional: in Docker and CI the variables come from the environment.
++if [ -f .env ]; then set -a; source .env; set +a; fi
++: "${DATABASE_URL:?DATABASE_URL is not set (copy .env.example to .env, or export it)}"
+ psql "$DATABASE_URL" -q -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' -c 'DROP SCHEMA IF EXISTS drizzle CASCADE;'
+ pnpm db:migrate >/dev/null
+ pnpm db:seed | tail -3

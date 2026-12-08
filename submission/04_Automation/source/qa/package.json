@@ -1,0 +1,32 @@
+{
+  "name": "@finpilot/qa",
+  "private": true,
+  "type": "module",
+  "description": "Independent black-box QA suites for FinPilot (no imports from app code).",
+  "scripts": {
+    "reset-db": "bash scripts/reset-db.sh",
+    "test:api": "vitest run --config vitest.config.ts",
+    "test:oracle": "node scripts/run-oracle.mjs fixture",
+    "test:sql": "bash scripts/run-sql.sh",
+    "test:sql:gate": "bash scripts/run-sql.sh --gate",
+    "test:ui": "playwright test",
+    "test:gate": "vitest run --config vitest.config.ts -t \"^(?!.*\\[DEF-).*$\"",
+    "test:int": "vitest run --config vitest.config.ts -t \"\\[INT\\]\"",
+    "perf:steady": "node perf/load.mjs steady 60 1.5",
+    "perf:explain": "bash perf/explain_plans.sh reports/explain_plans.txt",
+    "suite": "node framework/run.ts",
+    "suite:list": "node framework/run.ts --list",
+    "suite:gate": "node framework/run.ts --group gate",
+    "suite:ui": "node framework/run.ts --group ui",
+    "test:framework": "node --test framework/__tests__/BaseSuite.test.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^24.0.0",
+    "vitest": "^4.1.0"
+  }
+}

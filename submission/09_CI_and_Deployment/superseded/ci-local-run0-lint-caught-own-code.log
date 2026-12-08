@@ -1,0 +1,36 @@
+git: 2809e4d branch qa/sdet-assessment
+### STEP: install (frozen lockfile)  (07:57:43)
+Scope: all 5 workspace projects
+✓ Lockfile passes supply-chain policies (verified 59m ago)
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +2 -1
+++-
+Progress: resolved 2, reused 2, downloaded 0, added 1, done
+
+Done in 2s using pnpm v11.10.0
+    PASS
+### STEP: build shared  (07:57:45)
+$ tsc
+    PASS
+### STEP: lint  (07:57:48)
+$ pnpm -r lint
+Scope: 4 of 5 workspace projects
+apps/api lint$ oxlint --type-aware src/ test/
+apps/web lint$ eslint
+apps/api lint: Done
+apps/web lint: /home/claude/work/repo/apps/web/__tests__/qa-sdet.test.ts
+apps/web lint:   67:21  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+apps/web lint:   70:21  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+apps/web lint:   84:80  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+apps/web lint:   86:94  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+apps/web lint: /home/claude/work/repo/apps/web/src/app/api/[...path]/route.ts
+apps/web lint:   205:11  warning  'msg' is assigned a value but never used  @typescript-eslint/no-unused-vars
+apps/web lint: ✖ 5 problems (4 errors, 1 warning)
+apps/web lint: Failed
+/home/claude/work/repo/apps/web:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] @finpilot/web@0.0.1 lint: `eslint`
+Exit status 1
+[ELIFECYCLE] Command failed with exit code 1.
+    FAIL (exit 1)
+CI RESULT: FAILED

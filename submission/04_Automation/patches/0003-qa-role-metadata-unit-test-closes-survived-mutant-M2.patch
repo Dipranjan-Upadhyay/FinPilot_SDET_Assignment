@@ -1,0 +1,221 @@
+From f1835d957327ab986fec1f92ce3a8d05830507da Mon Sep 17 00:00:00 2001
+From: Dipranjan Upadhyay <medipranjan@gmail.com>
+Date: Sat, 5 Dec 2026 07:57:24 +0000
+Subject: [PATCH 03/12] qa: role-metadata unit test (closes survived mutant
+ M2), QA CI workflow, mutation harness
+
+---
+ .github/workflows/qa.yml                      | 105 ++++++++++++++++++
+ .../api/src/admin/admin.controller.qa.spec.ts |  22 ++++
+ qa/mutation/run_mutation.sh                   |  30 +++++
+ qa/scripts/ci-local.sh                        |  23 ++++
+ 4 files changed, 180 insertions(+)
+ create mode 100644 .github/workflows/qa.yml
+ create mode 100644 apps/api/src/admin/admin.controller.qa.spec.ts
+ create mode 100755 qa/mutation/run_mutation.sh
+ create mode 100755 qa/scripts/ci-local.sh
+
+diff --git a/.github/workflows/qa.yml b/.github/workflows/qa.yml
+new file mode 100644
+index 0000000..1ec524f
+--- /dev/null
++++ b/.github/workflows/qa.yml
+@@ -0,0 +1,105 @@
++name: QA
++
++# Test pipeline proposed by the SDET assessment.
++#   gate          - must be green on every push/PR: lint, types, unit (minus known-defect tests),
++#                   migrate+seed, smoke, oracle, SQL assertions, API black-box (minus known-defect tests)
++#   known-defects - runs every [DEF-xxx] reproduction + UI E2E; reported, gates RELEASE not PRs
++on:
++  push:
++    branches: [main, 'qa/**', 'feat/**', 'fix/**']
++  pull_request:
++    branches: [main]
++  workflow_dispatch:
++
++env:
++  DATABASE_URL: postgresql://finpilot:finpilot@localhost:5432/finpilot
++  JWT_SECRET: ci-only-${{ github.run_id }}-not-a-real-secret
++  API_URL: http://localhost:3001
++  CORS_ORIGIN: http://localhost:3000
++  NODE_ENV: test
++  GATE_PATTERN: '^(?!.*\[DEF).*$'
++
++jobs:
++  gate:
++    runs-on: ubuntu-latest
++    timeout-minutes: 30
++    services:
++      postgres:
++        image: postgres:16-alpine
++        env: { POSTGRES_USER: finpilot, POSTGRES_PASSWORD: finpilot, POSTGRES_DB: finpilot }
++        ports: ['5432:5432']
++        options: >-
++          --health-cmd "pg_isready -U finpilot" --health-interval 5s --health-timeout 5s --health-retries 10
++    steps:
++      - uses: actions/checkout@v4
++      - uses: pnpm/action-setup@v4
++        with: { version: 11.10.0 }
++      - uses: actions/setup-node@v4
++        with: { node-version: '22', cache: 'pnpm' }
++      - run: pnpm install --frozen-lockfile
++      - run: pnpm --filter @finpilot/shared build
++      - run: pnpm lint
++      - run: pnpm type-check
++      - name: Unit tests (gate = all except known-defect reproductions)
++        run: |
++          pnpm --filter @finpilot/api exec vitest run -t "$GATE_PATTERN" --reporter=default --reporter=junit --outputFile.junit=../../qa/reports/api-unit-junit.xml
++          pnpm --filter @finpilot/web exec vitest run -t "$GATE_PATTERN" --reporter=default --reporter=junit --outputFile.junit=../../qa/reports/web-unit-junit.xml
++      - name: Migrate and seed
++        run: pnpm db:migrate && pnpm db:seed
++      - name: Existing API e2e suite (was never run in ci.yml)
++        run: pnpm --filter @finpilot/api test:e2e
++      - name: Start API
++        run: |
++          pnpm --filter @finpilot/api build
++          (cd apps/api && nohup node dist/main > ../../qa/reports/api.log 2>&1 &)
++          for i in $(seq 1 60); do curl -sf localhost:3001/api/v1/health && break; sleep 1; done
++      - name: Smoke
++        run: |
++          curl -sf localhost:3001/api/v1/health
++          curl -sf -X POST localhost:3001/api/v1/auth/login -H 'content-type: application/json' \
++            -d '{"email":"viewer@finpilot.test","password":"Viewer#2026"}' > /dev/null
++      - name: Finance oracle fixture
++        run: python3 qa/oracle/oracle.py fixture > qa/reports/oracle-fixture.json
++      - name: SQL assertions (fail on any violation)
++        run: |
++          psql "$DATABASE_URL" -tA -F, -f qa/oracle/assertions.sql | tee qa/reports/sql-assertions.csv
++          ! awk -F, 'NF==3 && $3 != 0' qa/reports/sql-assertions.csv | grep -q .
++      - name: API black-box (gate subset)
++        run: pnpm --filter @finpilot/qa exec vitest run -t "$GATE_PATTERN"
++      - uses: actions/upload-artifact@v4
++        if: always()
++        with: { name: gate-reports, path: qa/reports, retention-days: 30 }
++
++  known-defects:
++    needs: gate
++    runs-on: ubuntu-latest
++    continue-on-error: true            # tracked, not PR-blocking; release checklist requires green
++    services:
++      postgres:
++        image: postgres:16-alpine
++        env: { POSTGRES_USER: finpilot, POSTGRES_PASSWORD: finpilot, POSTGRES_DB: finpilot }
++        ports: ['5432:5432']
++        options: --health-cmd "pg_isready -U finpilot" --health-interval 5s --health-retries 10
++    steps:
++      - uses: actions/checkout@v4
++      - uses: pnpm/action-setup@v4
++        with: { version: 11.10.0 }
++      - uses: actions/setup-node@v4
++        with: { node-version: '22', cache: 'pnpm' }
++      - run: pnpm install --frozen-lockfile && pnpm --filter @finpilot/shared build
++      - run: pnpm db:migrate && pnpm db:seed
++      - name: Start API and web
++        run: |
++          pnpm --filter @finpilot/api build
++          (cd apps/api && nohup node dist/main > ../../qa/reports/api.log 2>&1 &)
++          (cd apps/web && nohup npx next dev -p 3000 > ../../qa/reports/web.log 2>&1 &)
++          for i in $(seq 1 90); do curl -sf localhost:3000/login > /dev/null && break; sleep 2; done
++      - name: Full API suite incl. defect reproductions
++        run: pnpm --filter @finpilot/qa test:api
++      - name: UI E2E (Playwright)
++        run: |
++          pnpm --filter @finpilot/qa exec playwright install --with-deps chromium
++          pnpm --filter @finpilot/qa reset-db && pnpm --filter @finpilot/qa test:ui
++      - uses: actions/upload-artifact@v4
++        if: always()
++        with: { name: known-defect-reports, path: qa/reports, retention-days: 30 }
+diff --git a/apps/api/src/admin/admin.controller.qa.spec.ts b/apps/api/src/admin/admin.controller.qa.spec.ts
+new file mode 100644
+index 0000000..1bb884a
+--- /dev/null
++++ b/apps/api/src/admin/admin.controller.qa.spec.ts
+@@ -0,0 +1,22 @@
++/**
++ * QA/SDET: pins the authorization contract of the admin module at unit level.
++ * Added after mutation M2 (removing @Roles('ADMIN')) survived all existing unit tests.
++ */
++import 'reflect-metadata';
++import { describe, it, expect } from 'vitest';
++import { Reflector } from '@nestjs/core';
++import { AdminController } from './admin.controller';
++import { ROLES_KEY } from '../auth/decorators/roles.decorator';
++
++const reflector = new Reflector();
++const handlers = Object.getOwnPropertyNames(AdminController.prototype).filter((m) => m !== 'constructor');
++
++describe('AdminController authorization metadata', () => {
++  it('UNIT-AUTHZ-01 controller requires role ADMIN', () => {
++    expect(reflector.get(ROLES_KEY, AdminController)).toEqual(['ADMIN']);
++  });
++  it.each(handlers)('UNIT-AUTHZ-02 handler %s is not downgraded below ADMIN', (h) => {
++    const roles = reflector.getAllAndOverride<string[]>(ROLES_KEY, [(AdminController.prototype as any)[h], AdminController]);
++    expect(roles).toEqual(['ADMIN']);
++  });
++});
+diff --git a/qa/mutation/run_mutation.sh b/qa/mutation/run_mutation.sh
+new file mode 100755
+index 0000000..d408ee4
+--- /dev/null
++++ b/qa/mutation/run_mutation.sh
+@@ -0,0 +1,30 @@
++#!/usr/bin/env bash
++# Apply one controlled mutation, rebuild + restart API, run affected suites, revert, rerun.
++# Usage: run_mutation.sh <M1|M2|M3>   (disposable branch qa/mutation-disposable only)
++set -uo pipefail
++cd "$(dirname "$0")/../.."
++M=$1; OUT=qa/reports/mutation/$M; mkdir -p $OUT
++[ "$(git branch --show-current)" = "qa/mutation-disposable" ] || { echo "refusing: not on mutation branch"; exit 2; }
++case $M in
++  M1) F=apps/api/src/goals/goals.service.ts
++      sed -i '0,/((funded \/ target) \* 100).toFixed(2)/s//((funded \/ target) * 100).toFixed(1)/' $F
++      UNIT="src/goals"; API_T="FIN-API-08|API-GOAL-01|API-GOAL-04";;
++  M2) F=apps/api/src/admin/admin.controller.ts
++      sed -i "s/^@Roles('ADMIN')/\/\/ MUTANT M2: @Roles('ADMIN')/" $F
++      UNIT="src/admin src/auth"; API_T="API-AUTH-08|API-AUTH-09|API-AUTH-10";;
++  M3) F=apps/api/src/database/anomaly-rules.ts
++      sed -i 's/^  seenTxIds.add(raw.transaction_id);/  \/\/ MUTANT M3: seenTxIds.add(raw.transaction_id);/' $F
++      UNIT="src/database src/admin"; API_T="API-IMP-01|API-IMP-02|API-IMP-03";;
++esac
++git diff > $OUT/mutation.diff
++restart_api() { pkill -f "node dist/main"; (cd apps/api && npx nest build >/dev/null 2>&1); (cd apps/api && set -a && . ../../.env && set +a && setsid nohup node dist/main >> /tmp/api-mut.log 2>&1 < /dev/null &); until curl -sf localhost:3001/api/v1/health >/dev/null; do sleep 0.3; done; }
++suite() { # $1 = label
++  (cd apps/api && npx vitest run $UNIT --reporter=json --outputFile=../../$OUT/unit-$1.json >/dev/null 2>&1)
++  bash qa/scripts/reset-db.sh >/dev/null 2>&1; sleep 61
++  (cd qa && npx vitest run -t "$API_T" --reporter=json --outputFile=reports/mutation/$M/api-$1.json >/dev/null 2>&1)
++  for f in $OUT/unit-$1.json $OUT/api-$1.json; do python3 -c "
++import json,sys;d=json.load(open('$f'))
++fails=[a['title'] for r in d['testResults'] for a in r['assertionResults'] if a['status']=='failed']
++print('  $1', '$f'.split('/')[-1].split('-')[0], 'run',d['numTotalTests']-d['numPendingTests'],'failed',len(fails)); [print('     x',t[:90]) for t in fails]"; done; }
++echo "== $M mutated ($F)"; restart_api; suite mutated
++git checkout -- $F; echo "== $M reverted"; restart_api; suite reverted
+diff --git a/qa/scripts/ci-local.sh b/qa/scripts/ci-local.sh
+new file mode 100755
+index 0000000..4c52495
+--- /dev/null
++++ b/qa/scripts/ci-local.sh
+@@ -0,0 +1,23 @@
++#!/usr/bin/env bash
++# Local CI-equivalent of .github/workflows/qa.yml "gate" job (GitHub Actions not available offline).
++# Exit code is non-zero on the first failing step. Usage: ci-local.sh <logfile>
++set -o pipefail
++cd "$(dirname "$0")/../.."; LOG=${1:-qa/reports/ci-local.log}; : > "$LOG"
++P='^(?!.*\[DEF).*$'
++step() { echo "### STEP: $1  ($(date -u +%T))" | tee -a "$LOG"; shift; if "$@" >> "$LOG" 2>&1; then echo "    PASS" | tee -a "$LOG"; else echo "    FAIL (exit $?)" | tee -a "$LOG"; echo "CI RESULT: FAILED" | tee -a "$LOG"; exit 1; fi; }
++restart_api() { pkill -f "node dist/main"; (cd apps/api && npx nest build) && (cd apps/api && set -a && . ../../.env && set +a && setsid nohup node dist/main > /tmp/api-ci.log 2>&1 < /dev/null &) ; for i in $(seq 1 60); do curl -sf localhost:3001/api/v1/health && return 0; sleep 1; done; return 1; }
++echo "git: $(git rev-parse --short HEAD) branch $(git branch --show-current)" | tee -a "$LOG"
++step "install (frozen lockfile)" pnpm install --frozen-lockfile
++step "build shared" pnpm --filter @finpilot/shared build
++step "lint" pnpm lint
++step "type-check" pnpm type-check
++step "unit api (gate)" pnpm --filter @finpilot/api exec vitest run -t "$P"
++step "unit web (gate)" pnpm --filter @finpilot/web exec vitest run -t "$P"
++step "reset + migrate + seed" bash qa/scripts/reset-db.sh
++step "existing api e2e" pnpm --filter @finpilot/api test:e2e
++step "build + start api" restart_api
++step "smoke" bash -c "curl -sf localhost:3001/api/v1/health && curl -sf -X POST localhost:3001/api/v1/auth/login -H 'content-type: application/json' -d '{\"email\":\"viewer@finpilot.test\",\"password\":\"Viewer#2026\"}' >/dev/null"
++step "oracle fixture" python3 qa/oracle/oracle.py fixture
++step "sql assertions" bash -c "psql postgresql://finpilot:finpilot@localhost:5432/finpilot -tA -F, -f qa/oracle/assertions.sql | tee /tmp/sqla.csv && ! awk -F, 'NF==3 && \$3 != 0' /tmp/sqla.csv | grep -q ."
++step "api black-box (gate)" bash -c "sleep 61; cd qa && npx vitest run -t '$P'"
++echo "CI RESULT: PASSED" | tee -a "$LOG"

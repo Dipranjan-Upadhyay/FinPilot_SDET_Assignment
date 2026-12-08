@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+.next/
+out/
+
+# Environment secrets — never commit real secrets
+.env
+.env.local
+.env.*.local
+
+# Planning documents (unignored docs/architecture and architecture documentation)
+# docs/
+
+# Logs
+*.log
+logs/
+pnpm-debug.log*
+
+# OS artefacts
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/settings.json
+.idea/
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# TypeScript incremental build info
+*.tsbuildinfo
+
+# pnpm
+.pnpm-store/
+
+
+# QA run outputs (packaged separately in the evidence ZIP)
+qa/reports/

@@ -1,0 +1,1026 @@
+From a2c153100e110d9732048ec38f2631e1b052424f Mon Sep 17 00:00:00 2001
+From: Dipranjan Upadhyay <medipranjan@gmail.com>
+Date: Tue, 8 Dec 2026 10:17:32 +0530
+Subject: [PATCH 10/12] qa: SQL-12..26, EXPLAIN (ANALYZE, BUFFERS), [INT] tags,
+ unique test IDs, Windows portability
+
+- qa/oracle/assertions_finance.sql: 15 source-CSV-driven checks (positions, customer AUM,
+  view rounding drift [DEF-001], allocation, latest risk profile, goal state, cash-flow view,
+  ledger reconciliation, 5 isolated rejected writes [DEF-008 NaN], rollback/audit orphans).
+  Non-zero exit on any violation. qa/scripts/run-sql.sh runs SQL-01..26 (--gate skips [DEF-]).
+- qa/mutation/sql_sensitivity.sh: proves each check fails on a targeted change (throwaway DB).
+- qa/perf/explain_plans.sh: EXPLAIN (ANALYZE, BUFFERS, SETTINGS) for portfolio, customer-list
+  and transactions queries, warm session, 3 runs each.
+- 11 API tests tagged [INT] (brief integration flows); test:int script. Strengthened tests whose
+  titles claimed more than they asserted: API-CON-03 (now checks the row is persisted once),
+  API-AUTH-09 (no rows/batches/audit written), API-IMP-01/02, API-GOAL-01/12 (DB + fresh-session
+  read-back).
+- Parameterized tests get unique IDs via vitest %$ (e.g. API-GOAL-05.3); 198 unique test IDs
+  under 152 scenario IDs.
+- Windows: psql options before the URL (reset-db.sh, import test helper -> qa/lib/db.ts,
+  ci-local.sh); oracle runs via python on win32 (qa/lib/oracle.ts, scripts/run-oracle.mjs).
+
+Merged onto qa/orchestrator-pom from the parallel copy (F:\finpilot, qa/sdet-assessment@33d9316):
+conflicts in imports/logging resolved keeping both sides; orchestrator gains db:sql-finance (gate)
+and db:sql-known-defects (report-only) steps that run qa/scripts/run-sql.sh.
+---
+ .github/workflows/qa.yml                      |   6 +-
+ .../api/src/admin/admin.controller.qa.spec.ts |   2 +-
+ .../api/src/database/anomaly-rules.qa.spec.ts |   6 +-
+ apps/api/src/goals/goals.service.qa.spec.ts   |   2 +-
+ apps/web/__tests__/qa-sdet.test.ts            |   6 +-
+ qa/api/auth.test.ts                           |  21 +-
+ qa/api/concurrency.test.ts                    |  11 +-
+ qa/api/customers.test.ts                      |   4 +-
+ qa/api/finance.test.ts                        |   4 +-
+ qa/api/goals.test.ts                          |  14 +-
+ qa/api/import.test.ts                         |  31 +--
+ qa/framework/modules/runners.ts               |  10 +
+ qa/framework/suites/FinPilotSuite.ts          |  21 +-
+ qa/lib/db.ts                                  |  11 +
+ qa/lib/oracle.ts                              |   2 +-
+ qa/mutation/sql_sensitivity.sh                |  52 ++++
+ qa/oracle/assertions_finance.sql              | 228 ++++++++++++++++++
+ qa/package.json                               |  43 ++--
+ qa/perf/explain_plans.sh                      |  61 +++++
+ qa/scripts/ci-local.sh                        |   4 +-
+ qa/scripts/reset-db.sh                        |   3 +-
+ qa/scripts/run-oracle.mjs                     |  11 +
+ qa/scripts/run-sql.sh                         |  41 ++++
+ 23 files changed, 522 insertions(+), 72 deletions(-)
+ create mode 100644 qa/lib/db.ts
+ create mode 100755 qa/mutation/sql_sensitivity.sh
+ create mode 100644 qa/oracle/assertions_finance.sql
+ create mode 100755 qa/perf/explain_plans.sh
+ create mode 100644 qa/scripts/run-oracle.mjs
+ create mode 100755 qa/scripts/run-sql.sh
+
+diff --git a/.github/workflows/qa.yml b/.github/workflows/qa.yml
+index d3ffd2e..7c41cff 100644
+--- a/.github/workflows/qa.yml
++++ b/.github/workflows/qa.yml
+@@ -60,10 +60,8 @@ jobs:
+             -d '{"email":"viewer@finpilot.test","password":"Viewer#2026"}' > /dev/null
+       - name: Finance oracle fixture
+         run: python3 qa/oracle/oracle.py fixture > qa/reports/oracle-fixture.json
+-      - name: SQL assertions (fail on any violation)
+-        run: |
+-          psql "$DATABASE_URL" -tA -F, -f qa/oracle/assertions.sql | tee qa/reports/sql-assertions.csv
+-          ! awk -F, 'NF==3 && $3 != 0' qa/reports/sql-assertions.csv | grep -q .
++      - name: SQL assertions SQL-01..26 (fail on any violation; [DEF-xxx] checks reported, not gating)
++        run: set -o pipefail; bash qa/scripts/run-sql.sh --gate | tee qa/reports/sql-assertions.txt   # pipefail: tee must not hide a failure
+       - name: API black-box (gate subset)
+         run: pnpm --fail-if-no-match --filter @finpilot/qa exec vitest run -t "$GATE_PATTERN"
+       - uses: actions/upload-artifact@v4
+diff --git a/apps/api/src/admin/admin.controller.qa.spec.ts b/apps/api/src/admin/admin.controller.qa.spec.ts
+index 84a6d5f..cdc8d74 100644
+--- a/apps/api/src/admin/admin.controller.qa.spec.ts
++++ b/apps/api/src/admin/admin.controller.qa.spec.ts
+@@ -15,7 +15,7 @@ describe('AdminController authorization metadata', () => {
+   it('UNIT-AUTHZ-01 controller requires role ADMIN', () => {
+     expect(reflector.get(ROLES_KEY, AdminController)).toEqual(['ADMIN']);
+   });
+-  it.each(handlers)('UNIT-AUTHZ-02 handler %s is not downgraded below ADMIN', (h) => {
++  it.each(handlers)('UNIT-AUTHZ-02.%$ handler %s is not downgraded below ADMIN', (h) => {
+     const roles = reflector.getAllAndOverride<string[]>(ROLES_KEY, [(AdminController.prototype as any)[h], AdminController]);
+     expect(roles).toEqual(['ADMIN']);
+   });
+diff --git a/apps/api/src/database/anomaly-rules.qa.spec.ts b/apps/api/src/database/anomaly-rules.qa.spec.ts
+index ecdabc9..6b21fdb 100644
+--- a/apps/api/src/database/anomaly-rules.qa.spec.ts
++++ b/apps/api/src/database/anomaly-rules.qa.spec.ts
+@@ -25,7 +25,7 @@ describe('reconcileTransactionRow - accepted paths', () => {
+   it.each([
+     ['trade date = reference date (boundary) is NOT future', REF, false],
+     ['trade date = reference + 1 day IS future', '2026-09-19', true],
+-  ])('UNIT-IMP-02 %s', (_n, d, fut) => {
++  ])('UNIT-IMP-02.%$ %s', (_n, d, fut) => {
+     const r = run(raw({ trade_date: d as string }));
+     expect(r.transaction?.isFuture).toBe(fut);
+     expect(r.outcome).toBe(fut ? 'future_dated' : 'imported');
+@@ -33,7 +33,7 @@ describe('reconcileTransactionRow - accepted paths', () => {
+   it.each([
+     ['trade one day before open', '2024-12-31', true],
+     ['trade on open date (boundary)', '2025-01-01', false],
+-  ])('UNIT-IMP-03 %s -> beforeOpenFlag=%s', (_n, d, flag) => {
++  ])('UNIT-IMP-03.%$ %s -> beforeOpenFlag=%s', (_n, d, flag) => {
+     expect(run(raw({ trade_date: d as string })).transaction?.beforeOpenFlag).toBe(flag);
+   });
+   it('UNIT-IMP-04 trade on CLOSED account is accepted but flagged', () => {
+@@ -78,7 +78,7 @@ describe('reconcileTransactionRow - rejections', () => {
+     ['impossible calendar date (DEF-003)', { trade_date: '2026-02-30' }],
+     ['non-ISO date (DEF-003)', { trade_date: '01/08/2026' }],
+     ['empty transaction id (DEF-003)', { transaction_id: '' }],
+-  ])('UNIT-IMP-12 [DEF] %s is rejected with an error code', (_n, o) => {
++  ])('UNIT-IMP-12.%$ [DEF] %s is rejected with an error code', (_n, o) => {
+     const r = run(raw(o as Record<string, string>));
+     expect(r.accepted).toBe(false);
+     expect(r.errorCode).toBeTruthy();
+diff --git a/apps/api/src/goals/goals.service.qa.spec.ts b/apps/api/src/goals/goals.service.qa.spec.ts
+index 8347900..af2066c 100644
+--- a/apps/api/src/goals/goals.service.qa.spec.ts
++++ b/apps/api/src/goals/goals.service.qa.spec.ts
+@@ -23,7 +23,7 @@ describe('GoalsService.mapGoal - brief §10 rules (as of 2026-06-30)', () => {
+     ['Emergency fixture: equal date, overfunded 60k/50k', '50000', '60000', '2026-06-30', 120, false],
+     ['past date but exactly fully funded', '1000', '1000', '2026-06-29', 100, false],
+     ['equal date and underfunded (boundary)', '1000', '10', '2026-06-30', 1, false],
+-  ])('UNIT-GOAL-01 %s', (_n, t, f, d, pct, overdue) => {
++  ])('UNIT-GOAL-01.%$ %s', (_n, t, f, d, pct, overdue) => {
+     const g = map({ targetAmount: t, currentFundedAmount: f, targetDate: d });
+     expect(g.fundedPct).toBeCloseTo(pct as number, 2);
+     expect(g.isOverdue).toBe(overdue);
+diff --git a/apps/web/__tests__/qa-sdet.test.ts b/apps/web/__tests__/qa-sdet.test.ts
+index 2e66e54..79d84e7 100644
+--- a/apps/web/__tests__/qa-sdet.test.ts
++++ b/apps/web/__tests__/qa-sdet.test.ts
+@@ -25,7 +25,7 @@ describe('UI-GOAL goal form validation vs brief and API contract', () => {
+     ['name 2 chars', { name: 'ab' }], ['name 61 chars', { name: 'x'.repeat(61) }],
+     ['target 0', { targetAmount: '0' }], ['target text', { targetAmount: 'abc' }],
+     ['funded negative', { currentFundedAmount: '-1' }], ['bad date', { targetDate: '2030/01/01' }],
+-  ])('UI-GOAL-02 rejects %s', (_n, o) => {
++  ])('UI-GOAL-02.%$ rejects %s', (_n, o) => {
+     expect(validateGoalForm(form(o), false).isValid).toBe(false);
+   });
+   it('UI-GOAL-03 accepts 3 and 60 character names (boundaries)', () => {
+@@ -63,10 +63,10 @@ describe('UI-DATE overdue / relative dates use the same "today" as the API', ()
+ });
+ 
+ describe('UI-FMT formatting never shows NaN/Infinity', () => {
+-  it.each([[null], [undefined], [Number.NaN], [Infinity]])('UI-FMT-01 inr(%s) is a safe placeholder', (v) => {
++  it.each([[null], [undefined], [Number.NaN], [Infinity]])('UI-FMT-01.%$ inr(%s) is a safe placeholder', (v) => {
+     expect(inr(v as number | null | undefined)).not.toMatch(/NaN|Infinity/);
+   });
+-  it.each([[null], [Number.NaN]])('UI-FMT-02 pct(%s) is a safe placeholder', (v) => {
++  it.each([[null], [Number.NaN]])('UI-FMT-02.%$ pct(%s) is a safe placeholder', (v) => {
+     expect(pct(v as number | null)).not.toMatch(/NaN|Infinity/);
+   });
+   it('UI-FMT-03 INR uses Indian grouping and 2 decimals', () => {
+diff --git a/qa/api/auth.test.ts b/qa/api/auth.test.ts
+index 3fa6559..5132fc2 100644
+--- a/qa/api/auth.test.ts
++++ b/qa/api/auth.test.ts
+@@ -1,6 +1,7 @@
+ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+-import { call, login, CREDS, ROOT } from '../lib/http';
++import { call, login, CREDS, ROOT, csvFile, HEADER, uid } from '../lib/http';
+ import { logStep } from '../lib/log';
++import { sql } from '../lib/db';
+ 
+ describe('Auth & authorization', () => {
+   beforeAll(() => logStep('Auth & authorization: suite starting'));
+@@ -41,14 +42,22 @@ describe('Auth & authorization', () => {
+     expect((await call('/admin/imports', { token: none })).status).toBe(401);
+   });
+   it.each(['/admin/imports', '/admin/data-quality', '/admin/imports/BATCH-INITIAL-SEED'])(
+-    'API-AUTH-08 VIEWER is forbidden from %s (403)', async (p) => {
++    'API-AUTH-08.%$ VIEWER is forbidden from %s (403)', async (p) => {
+       expect((await call(p, { token: await login('viewer') })).status).toBe(403);
+     });
+-  it('API-AUTH-09 VIEWER cannot upload an import (403) and nothing is written', async () => {
+-    const fd = new FormData();
+-    fd.append('file', new Blob(['a,b\n1,2'], { type: 'text/csv' }), 'x.csv');
+-    const r = await call('/admin/imports/transactions', { method: 'POST', body: fd, token: await login('viewer') });
++  it('API-AUTH-09 [INT] VIEWER cannot upload an import (403) and nothing is written', async () => {
++    // A well-formed file that an ADMIN could import, so a missing guard would really write rows.
++    const id = `V${uid()}`;
++    const batches = sql('select count(*) from import_batches');
++    const audit = sql('select count(*) from import_rows');
++    const r = await call('/admin/imports/transactions', {
++      method: 'POST', token: await login('viewer'),
++      body: csvFile('viewer.csv', `${HEADER}\n${id},A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED`),
++    });
+     expect(r.status).toBe(403);
++    expect(sql(`select count(*) from transactions where transaction_id='${id}'`)).toBe('0');
++    expect(sql('select count(*) from import_batches')).toBe(batches);
++    expect(sql('select count(*) from import_rows')).toBe(audit);
+   });
+   it('API-AUTH-10 ADMIN can read data-quality summary', async () => {
+     const r = await call('/admin/data-quality', { token: await login('admin') });
+diff --git a/qa/api/concurrency.test.ts b/qa/api/concurrency.test.ts
+index 48d6af1..2ac57bd 100644
+--- a/qa/api/concurrency.test.ts
++++ b/qa/api/concurrency.test.ts
+@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
+ import { call, login, csvFile, HEADER, uid } from '../lib/http';
+ import { serverToday, addDays } from '../lib/oracle';
+ import { logStep } from '../lib/log';
++import { sql } from '../lib/db';
+ 
+ let v: string, a: string;
+ beforeAll(async () => {
+@@ -36,11 +37,13 @@ describe('Concurrency', () => {
+     expect(codes.filter((c) => c !== 201)).toEqual([]);
+     expect(ids.size).toBe(15);
+   });
+-  it('API-CON-03 same transaction id in 2 parallel imports is persisted exactly once', async () => {
++  it('API-CON-03 [INT] same transaction id in 2 parallel imports is persisted exactly once', async () => {
+     const id = uid();
+-    await Promise.all([1, 2].map((i) => call('/admin/imports/transactions', { method: 'POST', token: a,
++    const rs = await Promise.all([1, 2].map((i) => call('/admin/imports/transactions', { method: 'POST', token: a,
+       body: csvFile(`race${i}.csv`, `${HEADER}\n${id},A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED`) })));
+-    const r = await call('/admin/imports', { token: a });
+-    expect(r.status).toBe(200);
++    // Earlier version only asserted GET /admin/imports = 200, which did not check its title.
++    expect(sql(`select count(*) from transactions where transaction_id='${id}'`)).toBe('1');
++    const claimed = rs.filter((r) => r.status === 201).reduce((s, r) => s + Number(r.body.imported ?? 0), 0);
++    expect(claimed).toBe(1);   // exactly one successful response claims the row
+   });
+ });
+diff --git a/qa/api/customers.test.ts b/qa/api/customers.test.ts
+index 738a359..8052d6b 100644
+--- a/qa/api/customers.test.ts
++++ b/qa/api/customers.test.ts
+@@ -25,7 +25,7 @@ describe('Customers, search & pagination', () => {
+     expect(ids.size).toBe(120);
+   });
+   it.each([['limit=0'], ['limit=101'], ['page=0'], ['page=-1'], ['limit=abc']])(
+-    'API-CUS-03 invalid pagination %s is 400', async (q) => {
++    'API-CUS-03.%$ invalid pagination %s is 400', async (q) => {
+       expect((await call(`/customers?${q}`, { token: t })).status).toBe(400);
+     });
+   it('API-CUS-04 limit=100 boundary is accepted', async () => {
+@@ -34,7 +34,7 @@ describe('Customers, search & pagination', () => {
+     expect(r.body.data).toHaveLength(100);
+   });
+   it.each([['C0047', 'id'], ['aditi.iyer47@example.test', 'email']])(
+-    'API-CUS-05 search by %s finds the customer', async (q) => {
++    'API-CUS-05.%$ search by %s finds the customer', async (q) => {
+       const r = await call(`/customers?search=${encodeURIComponent(q)}`, { token: t });
+       expect(r.body.data.map((c: any) => c.id)).toContain('C0047');
+     });
+diff --git a/qa/api/finance.test.ts b/qa/api/finance.test.ts
+index 325ccaa..f45ea30 100644
+--- a/qa/api/finance.test.ts
++++ b/qa/api/finance.test.ts
+@@ -67,7 +67,7 @@ describe('Seeded customers: oracle vs API (all 120)', () => {
+   it('FIN-API-03 [DEF-001] customer totalUnrealisedPnl within INR 0.01', () => {
+     expect(worst((c) => [O[c].portfolio.total_pnl, portfolios[c].totalUnrealisedPnl])).toEqual([]);
+   });
+-  it('FIN-API-04 every position: marketValue = qty x price, P&L = MV - cost (INR 0.01)', () => {
++  it('FIN-API-04 [INT] every position: marketValue = qty x price, P&L = MV - cost (INR 0.01)', () => {
+     const bad: string[] = [];
+     for (const p of Object.values<any>(portfolios))
+       for (const a of p.accounts ?? [])
+@@ -84,7 +84,7 @@ describe('Seeded customers: oracle vs API (all 120)', () => {
+       .filter(([, s]) => Math.abs((s as number) - 100) > 0.05);
+     expect(bad).toEqual([]);
+   });
+-  it('FIN-API-06 allocation class weights match oracle within 0.01 pp', () => {
++  it('FIN-API-06 [INT] allocation class weights match oracle within 0.01 pp', () => {
+     const bad: string[] = [];
+     for (const [c, p] of Object.entries<any>(portfolios))
+       for (const a of p.allocation)
+diff --git a/qa/api/goals.test.ts b/qa/api/goals.test.ts
+index 9dd4193..7772227 100644
+--- a/qa/api/goals.test.ts
++++ b/qa/api/goals.test.ts
+@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
+ import { call, login } from '../lib/http';
+ import { serverToday, addDays } from '../lib/oracle';
+ import { logStep } from '../lib/log';
++import { sql } from '../lib/db';
+ 
+ let t: string;
+ const C = 'C0003';
+@@ -16,9 +17,11 @@ beforeAll(async () => {
+ });
+ 
+ describe('Goal create - validation & boundaries', () => {
+-  it('API-GOAL-01 valid goal is created (201) and readable in the list with funded% = 1.00', async () => {
++  it('API-GOAL-01 [INT] valid goal is created (201), persisted exactly as sent and readable in the list with funded% = 1.00', async () => {
+     const r = await post(goal({ name: 'Created by QA' }));
+     expect(r.status).toBe(201);
++    expect(sql(`select customer_id||':'||target_amount||':'||current_funded_amount||':'||goal_type from goals where goal_id='${r.body.goalId}'`))
++      .toBe(`${C}:100000.00:1000.00:TRAVEL`);
+     const list = (await call(`/customers/${C}/goals`, { token: t })).body;
+     const g = list.find((x: any) => x.goalId === r.body.goalId);
+     expect(g.fundedPct).toBeCloseTo(1, 2);
+@@ -43,7 +46,7 @@ describe('Goal create - validation & boundaries', () => {
+     ['name 61 chars', { name: 'x'.repeat(61) }], ['name whitespace only', { name: '   ' }],
+     ['bad type', { type: 'CAR' }], ['bad priority', { priority: 'URGENT' }],
+     ['date wrong format', { targetDate: '01/01/2030' }],
+-  ])('API-GOAL-05 %s is a 400 validation error', async (_n, o) => {
++  ])('API-GOAL-05.%$ %s is a 400 validation error', async (_n, o) => {
+     expect((await post(goal(o))).status).toBe(400);
+   });
+   it('API-GOAL-06 name of exactly 3 and 60 characters is accepted', async () => {
+@@ -76,11 +79,16 @@ describe('Goal create - validation & boundaries', () => {
+ describe('Goal update', () => {
+   let id: string;
+   beforeAll(async () => { id = (await post(goal({ name: 'To be edited' }))).body.goalId; });
+-  it('API-GOAL-12 partial PATCH changes only the given field', async () => {
++  it('API-GOAL-12 [INT] partial PATCH changes only the given field, persists, and survives a fresh session read', async () => {
+     const r = await call(`/goals/${id}`, { method: 'PATCH', token: t, json: { priority: 'HIGH' } });
+     expect(r.status).toBe(200);
+     expect(r.body.priority).toBe('HIGH');
+     expect(r.body.goalName).toBe('To be edited');
++    // write -> read -> refresh: the DB row and a brand-new session's list both show the change
++    expect(sql(`select priority||':'||goal_name||':'||target_amount from goals where goal_id='${id}'`)).toBe('HIGH:To be edited:100000.00');
++    const fresh = await login('viewer');
++    const g = (await call(`/customers/${C}/goals`, { token: fresh })).body.find((x: any) => x.goalId === id);
++    expect(g).toMatchObject({ priority: 'HIGH', goalName: 'To be edited' });
+   });
+   it('API-GOAL-13 PATCH to a past date is rejected', async () => {
+     const r = await call(`/goals/${id}`, { method: 'PATCH', token: t, json: { targetDate: '2020-01-01' } });
+diff --git a/qa/api/import.test.ts b/qa/api/import.test.ts
+index f6f855e..2f28303 100644
+--- a/qa/api/import.test.ts
++++ b/qa/api/import.test.ts
+@@ -1,15 +1,7 @@
+ import { describe, it, expect, beforeAll } from 'vitest';
+ import { call, login, csvFile, HEADER, uid } from '../lib/http';
+-import { execFileSync } from 'node:child_process';
+ import { logStep } from '../lib/log';
+-
+-// Options first and the URL via -d: Windows psql does not permute arguments, so anything after a
+-// positional URL is ignored ("extra command-line argument ignored") and the query silently never runs.
+-const sql = (q: string) => {
+-  logStep(`sql: ${q}`);
+-  return execFileSync('psql', ['-X', '-tAc', q, '-d', process.env.DATABASE_URL ?? 'postgresql://finpilot:finpilot@localhost:5432/finpilot'])
+-    .toString().trim();
+-};
++import { sql } from '../lib/db';
+ let t: string;
+ const upload = (name: string, body: string) => {
+   const rows = body.split('\n').length - 1;
+@@ -27,18 +19,27 @@ beforeAll(async () => {
+ });
+ 
+ describe('Admin CSV import', () => {
+-  it('API-IMP-01 clean file: counts reconcile and rows are persisted', async () => {
++  it('API-IMP-01 [INT] clean file: counts reconcile, rows are persisted and each has an audit row in its batch', async () => {
+     const p = uid();
+     const r = await upload('clean.csv', [HEADER, row(`${p}1`), row(`${p}2`, { transaction_type: 'SELL' })].join('\n'));
+     expect(r.status).toBe(201);
+     expect(r.body).toMatchObject({ totalRows: 2, imported: 2, rejected: 0, duplicate: 0 });
+     expect(sql(`select count(*) from transactions where transaction_id like '${p}%'`)).toBe('2');
++    // import -> audit -> reconciliation: both rows audited as imported, batch counters agree, both rows point at the batch
++    const b = r.body.batchId;
++    expect(sql(`select count(*) from import_rows where batch_id='${b}' and outcome='imported' and transaction_id like '${p}%'`)).toBe('2');
++    expect(sql(`select status||':'||row_count||':'||imported_count from import_batches where batch_id='${b}'`)).toBe('COMPLETED:2:2');
++    expect(sql(`select count(*) from transactions where transaction_id like '${p}%' and import_batch_id='${b}'`)).toBe('2');
+   });
+-  it('API-IMP-02 duplicate inside the file and vs existing DB rows are reported as duplicate', async () => {
++  it('API-IMP-02 [INT] duplicate inside the file and vs existing DB rows are reported as duplicate and never stored twice', async () => {
+     const p = uid();
++    const before = sql(`select amount||':'||coalesce(import_batch_id,'') from transactions where transaction_id='T0000001'`);
+     const r = await upload('dups.csv', [HEADER, row(`${p}1`), row(`${p}1`), row('T0000001')].join('\n'));
+     expect(r.body.imported).toBe(1);
+     expect(r.body.duplicate).toBe(2);
++    expect(sql(`select count(*) from transactions where transaction_id='${p}1'`)).toBe('1');
++    // the pre-existing row is left untouched (no overwrite on retry/replay)
++    expect(sql(`select amount||':'||coalesce(import_batch_id,'') from transactions where transaction_id='T0000001'`)).toBe(before);
+   });
+   it('API-IMP-03 unknown instrument and unknown account are rejected row-by-row', async () => {
+     const p = uid();
+@@ -61,7 +62,7 @@ describe('Admin CSV import', () => {
+     ['negative quantity', { quantity: '-5' }], ['unknown transaction_type', { transaction_type: 'GIFT' }],
+     ['unknown status', { status: 'DONE' }],
+     ['impossible date', { trade_date: '2026-02-30' }], ['negative price', { price: '-1' }],
+-  ])('API-IMP-06 [DEF-003] %s is rejected per row with a reason (no 500)', async (_n, o) => {
++  ])('API-IMP-06.%$ [DEF-003] %s is rejected per row with a reason (no 500)', async (_n, o) => {
+     const p = uid();
+     const r = await upload('bad.csv', [HEADER, row(`${p}1`), row(`${p}2`, o)].join('\n'));
+     expect(r.status).toBe(201);
+@@ -76,7 +77,7 @@ describe('Admin CSV import', () => {
+   it('API-IMP-14 [DEF-008] no NaN amounts exist anywhere in the ledger', () => {
+     expect(sql(`select count(*) from transactions where amount = 'NaN' or quantity = 'NaN' or price = 'NaN'`)).toBe('0');
+   });
+-  it('API-IMP-07 [DEF-002] import is atomic: a failing file leaves no transactions without audit rows', async () => {
++  it('API-IMP-07 [DEF-002] [INT] import is atomic: a failing file leaves no transactions without audit rows', async () => {
+     const p = uid();
+     const rows = Array.from({ length: 250 }, (_, i) => row(`${p}${String(i).padStart(4, '0')}`));
+     await upload('atomic.csv', [HEADER, ...rows, row(`${p}BAD`, { transaction_type: 'GIFT' })].join('\n'));
+@@ -84,7 +85,7 @@ describe('Admin CSV import', () => {
+                         and not exists (select 1 from import_rows r where r.transaction_id = t.transaction_id)`);
+     expect(orphan).toBe('0');
+   });
+-  it('API-IMP-08 [DEF-002] a failed import is not recorded as COMPLETED', async () => {
++  it('API-IMP-08 [DEF-002] [INT] a failed import is not recorded as COMPLETED', async () => {
+     const p = uid();
+     await upload('fail-status.csv', [HEADER, row(`${p}1`, { quantity: '-1' })].join('\n'));
+     const st = sql(`select status||':'||imported_count||':'||rejected_count from import_batches where filename='fail-status.csv' order by received_at desc limit 1`);
+@@ -99,7 +100,7 @@ describe('Admin CSV import', () => {
+     const r = await upload('nocol.csv', 'transaction_id,account_id\nX1,A00002');
+     expect(r.status).toBe(400);
+   });
+-  it('API-IMP-11 rejected rows are retrievable and exportable as CSV for the batch', async () => {
++  it('API-IMP-11 [INT] rejected rows are retrievable and exportable as CSV for the batch', async () => {
+     const p = uid();
+     const r = await upload('rej.csv', [HEADER, row(`${p}1`, { instrument_id: 'I9999' })].join('\n'));
+     const id = r.body.batchId;
+diff --git a/qa/framework/modules/runners.ts b/qa/framework/modules/runners.ts
+index 49c9a6d..b869933 100644
+--- a/qa/framework/modules/runners.ts
++++ b/qa/framework/modules/runners.ts
+@@ -109,6 +109,16 @@ export class Runners {
+     ctx.log.info(`oracle fixture: ${checks.length}/${checks.length} hand-computed checks match`);
+   }
+ 
++  /**
++   * SQL-01..26 through qa/scripts/run-sql.sh: seed integrity (assertions.sql) plus the source-CSV
++   * reconciliation in assertions_finance.sql (AUM, allocation, risk profile, goal state, cash flow,
++   * isolated rejected writes, rollback/audit orphans). `gate` excludes the [DEF-xxx] checks.
++   * Needs psql on the host, because \copy reads the seed CSVs from db/seed/data.
++   */
++  sqlChecks(ctx: StepContext, gate: boolean) {
++    return run(`bash qa/scripts/run-sql.sh${gate ? ' --gate' : ''}`, this.opts(ctx));
++  }
++
+   /** Constant-rate read mix (qa/perf/load.mjs steady); asserts error rate and p95 against configured thresholds. */
+   async perfSteady(ctx: StepContext): Promise<void> {
+     const { durationSec, rps, maxErrorRatePct, maxP95Ms } = this.cfg.perf;
+diff --git a/qa/framework/suites/FinPilotSuite.ts b/qa/framework/suites/FinPilotSuite.ts
+index abdaef0..c45a7cc 100644
+--- a/qa/framework/suites/FinPilotSuite.ts
++++ b/qa/framework/suites/FinPilotSuite.ts
+@@ -9,9 +9,9 @@
+ //   env:preflight ─> infra:up ─> db:reset ─> api:start ─> smoke             │
+ //                                  │            │           └─> api:gate <───┘ (also needs sql + e2e)
+ //                                  ├─> api:e2e-existing ────────┘
+-//                                  └─> db:sql-assertions ───────┘
++//                                  └─> db:sql-assertions ─> db:sql-finance ┘
+ //   env:preflight ─> finance:oracle ────────────────────────────┘
+-//   api:gate ─> db:reset:defects ─> api:known-defects             (report-only)
++//   api:gate ─> db:reset:defects ─> db:sql-known-defects, api:known-defects  (report-only)
+ //   api:start ─> web:start ──┐
+ //   api:start ─> db:reset:ui ┴─> ui:gate ─> ui:known-defects      (report-only)
+ //   smoke ─> perf:steady                                          (report-only)
+@@ -25,7 +25,7 @@ import { BaseSuite, type SuiteSettings } from '../core/BaseSuite.ts';
+ import { sleep } from '../core/shell.ts';
+ import type { StepContext } from '../core/types.ts';
+ import type { QaConfig } from '../config.ts';
+-import { preflight, TOOLBOX_KEY } from '../modules/environment.ts';
++import { preflight, toolbox, TOOLBOX_KEY } from '../modules/environment.ts';
+ import { DockerCompose } from '../modules/docker.ts';
+ import { Database } from '../modules/database.ts';
+ import { AppServices } from '../modules/services.ts';
+@@ -145,12 +145,20 @@ export class FinPilotSuite extends BaseSuite {
+       if (bad.length) throw new Error(`SQL assertions with violations: ${bad.map((r) => `${r.id}=${r.violations}`).join(', ')}`);
+     }, { description: 'independent SQL data-integrity checks', dependsOn: ['db:reset'], groups: ['db', 'gate'], retries: 0 });
+ 
++    this.step('db:sql-finance', async (ctx) => {
++      if (toolbox(ctx).sqlVia !== 'psql') throw new Error('SQL-12..26 need psql on the host (\\copy reads db/seed/data); install the PostgreSQL client');
++      await this.tests.sqlChecks(ctx, true);
++    }, {
++      description: 'SQL-01..26: source CSV -> DB reconciliation, isolated rejected writes (gate subset)',
++      dependsOn: ['db:sql-assertions'], groups: ['db', 'gate'], retries: 0,
++    });
++
+     this.step('api:gate', async (ctx) => {
+       await this.cooldown(ctx);
+       await this.tests.apiSuite(ctx, true);
+     }, {
+       description: 'black-box API suite without [DEF-xxx] reproductions',
+-      dependsOn: ['smoke', 'unit:api', 'api:e2e-existing', 'db:sql-assertions', 'finance:oracle'],
++      dependsOn: ['smoke', 'unit:api', 'api:e2e-existing', 'db:sql-assertions', 'db:sql-finance', 'finance:oracle'],
+       groups: ['api', 'gate'], beforeRetry: this.resetBeforeRetry, timeoutMs: 20 * MIN,
+     });
+ 
+@@ -166,6 +174,11 @@ export class FinPilotSuite extends BaseSuite {
+       groups: ['api', 'known-defects'], failsBuild: false, retries: 0, timeoutMs: 20 * MIN,
+     });
+ 
++    this.step('db:sql-known-defects', (ctx) => this.tests.sqlChecks(ctx, false), {
++      description: 'SQL-01..26 incl. [DEF-xxx] checks, after the known-defect API run (SQL-14 rounding, SQL-25 NaN, SQL-26 orphans)',
++      dependsOn: ['db:reset:defects'], groups: ['db', 'known-defects'], failsBuild: false, retries: 0,
++    });
++
+     // ── UI (Playwright, page-object model) ─────────────────────────────────
+     this.step('web:start', (ctx) => (cfg.mode === 'local' ? this.apps.startWeb(ctx) : this.apps.waitForWeb(ctx)), {
+       description: 'host the web app and wait for /login', dependsOn: ['api:start'], groups: ['infra', 'ui'],
+diff --git a/qa/lib/db.ts b/qa/lib/db.ts
+new file mode 100644
+index 0000000..4cf17a1
+--- /dev/null
++++ b/qa/lib/db.ts
+@@ -0,0 +1,11 @@
++import { execFileSync } from 'node:child_process';
++
++// Direct, read-only SQL checks used by integration ([INT]) tests to verify persisted state.
++// psql options MUST come before the connection URL: Windows psql stops parsing options at the first
++// non-option argument and silently ignores the rest (it would then return nothing).
++export const DB_URL = process.env.DATABASE_URL ?? 'postgresql://finpilot:finpilot@localhost:5432/finpilot';
++
++export const sql = (q: string): string =>
++  execFileSync('psql', ['-X', '-tA', '-v', 'ON_ERROR_STOP=1', '-c', q, DB_URL], { stdio: ['ignore', 'pipe', 'pipe'] })
++    .toString()
++    .trim();
+diff --git a/qa/lib/oracle.ts b/qa/lib/oracle.ts
+index 7e2852f..b78c75f 100644
+--- a/qa/lib/oracle.ts
++++ b/qa/lib/oracle.ts
+@@ -8,7 +8,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
+ export const ORACLE = process.env.QA_ORACLE ?? path.resolve(here, '../oracle/oracle.py');
+ export const CSV_DIR = path.resolve(here, '../../db/seed/data');
+ // On Windows `python3` is usually only the Microsoft Store stub ("Python was not found"); use `python`.
+-export const PYTHON = process.env.QA_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
++export const PYTHON = process.env.QA_PYTHON ?? process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
+ 
+ export function oracleCustomers(asOf: string): Record<string, any> {
+   logStep(`oracle: computing all-customer snapshot from seed CSVs (as of ${asOf})`);
+diff --git a/qa/mutation/sql_sensitivity.sh b/qa/mutation/sql_sensitivity.sh
+new file mode 100755
+index 0000000..6e7a851
+--- /dev/null
++++ b/qa/mutation/sql_sensitivity.sh
+@@ -0,0 +1,52 @@
++#!/usr/bin/env bash
++# Proves the SQL assertions can FAIL: clones the seeded database into a throwaway copy, applies one
++# deliberate change per check family, runs assertions_finance.sql against the copy, then drops it.
++# The real database is never modified. Needs a role that may CREATE DATABASE from the seeded DB as a
++# template (no other sessions may be connected to the template while cloning).
++#
++# Round A (data changes):   holdings qty, goal funded, risk level, ledger amount, orphan ledger row
++# Round B (logic changes):  v_monthly_net_flows without its SETTLED filter (a migration-style change),
++#                           NaN instrument price, risk assessment after the data snapshot
++# Usage: bash qa/mutation/sql_sensitivity.sh      (DATABASE_URL, ADMIN_DATABASE_URL from env or .env)
++set -uo pipefail
++ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
++if [ -z "${DATABASE_URL:-}" ] && [ -f "$ROOT/.env" ]; then set -a; . "$ROOT/.env"; set +a; fi
++ADMIN_URL="${ADMIN_DATABASE_URL:-$DATABASE_URL}"
++SRC_DB="${DATABASE_URL##*/}"; SRC_DB="${SRC_DB%%\?*}"
++MUT_DB="${SRC_DB}_sqlmut"
++MUT_URL="${DATABASE_URL%/*}/$MUT_DB"
++p() { psql -X -q -v ON_ERROR_STOP=1 "$@" </dev/null; }   # options before the URL (Windows psql)
++
++run_round() {
++  local name="$1" changes="$2"
++  p -c "DROP DATABASE IF EXISTS $MUT_DB" -c "CREATE DATABASE $MUT_DB TEMPLATE $SRC_DB" "$ADMIN_URL" || return 1
++  echo "==== Round $name: changes applied to throwaway copy $MUT_DB"
++  echo "$changes" | sed 's/^/   /'
++  p -c "$changes" "$MUT_URL" || return 1
++  (cd "$ROOT/db/seed/data" && psql -X -v ON_ERROR_STOP=1 -f "$ROOT/qa/oracle/assertions_finance.sql" "$MUT_URL" </dev/null 2>&1) \
++    | grep -E "^ *SQL-|RESULT" | awk -F'|' '{ gsub(/ +$/, "", $1); printf "%s |%s|%s\n", $1, $3, $4 }'
++  p -c "DROP DATABASE $MUT_DB" "$ADMIN_URL"
++}
++
++run_round A "UPDATE holdings_snapshot SET quantity = quantity + 1
++  WHERE (account_id, instrument_id) = (SELECT account_id, instrument_id FROM holdings_snapshot ORDER BY 1, 2 LIMIT 1);
++UPDATE goals SET current_funded_amount = current_funded_amount + 1 WHERE goal_id = (SELECT min(goal_id) FROM goals);
++UPDATE risk_profiles SET risk_level = CASE WHEN risk_level = 'Aggressive' THEN 'Moderate' ELSE 'Aggressive' END WHERE customer_id = 'C0003';
++UPDATE transactions SET amount = amount + 5 WHERE transaction_id = (SELECT min(transaction_id) FROM transactions
++  WHERE transaction_type = 'SELL' AND status = 'SETTLED' AND NOT is_future AND trade_date >= date_trunc('month', current_date) - interval '11 months');
++INSERT INTO transactions (transaction_id, account_id, transaction_type, trade_date, quantity, price, amount, status, import_batch_id)
++  VALUES ('QA-MUT-ORPHAN', 'A00002', 'BUY', '2026-08-01', 1, 100, 100, 'SETTLED', 'BATCH-INITIAL-SEED');"
++echo "Expected: SQL-12, 13 (holdings), 16 (risk), 18 (goal), 20 (ledger x2), 26 (orphan) FAIL; SQL-14, 25 FAIL as on baseline (DEF-001, DEF-008)."
++echo
++
++run_round B "CREATE OR REPLACE VIEW v_monthly_net_flows AS SELECT a.customer_id, date_trunc('month', t.trade_date)::date AS month,
++  sum(CASE WHEN t.transaction_type = 'BUY' THEN t.amount ELSE 0 END) AS buy_total,
++  sum(CASE WHEN t.transaction_type = 'SELL' THEN t.amount ELSE 0 END) AS sell_total,
++  sum(CASE WHEN t.transaction_type = 'SELL' THEN t.amount WHEN t.transaction_type = 'BUY' THEN -t.amount ELSE 0 END) AS net_flow
++  FROM transactions t JOIN accounts a ON a.account_id = t.account_id
++  WHERE t.transaction_type IN ('BUY', 'SELL') AND NOT t.is_future
++    AND t.trade_date >= date_trunc('month', current_date) - interval '11 months'
++  GROUP BY 1, 2;
++UPDATE instruments SET last_price = 'NaN' WHERE instrument_id = (SELECT min(instrument_id) FROM holdings_snapshot);
++UPDATE risk_profiles SET assessed_at = '2026-12-01' WHERE customer_id = 'C0004';"
++echo "Expected: SQL-19 (view logic), SQL-15 (NaN allocation), SQL-16 and 17 (risk date) FAIL; the NaN price also propagates into AUM, so SQL-13 and 14 FAIL too."
+diff --git a/qa/oracle/assertions_finance.sql b/qa/oracle/assertions_finance.sql
+new file mode 100644
+index 0000000..2290bba
+--- /dev/null
++++ b/qa/oracle/assertions_finance.sql
+@@ -0,0 +1,228 @@
++-- FinPilot finance and data-quality assertions SQL-12..SQL-26 (adds to assertions.sql SQL-01..11).
++--
++-- Independence: expected values are rebuilt here from the ORIGINAL seed CSVs (loaded with \copy into
++-- temp tables) using the data-dictionary rules. Nothing is read from the API, the UI or app code.
++-- The only app objects used are the persisted tables, plus the two views when the view itself is
++-- what is being tested (SQL-14, SQL-19).
++--
++-- Run with qa/scripts/run-sql.sh (runs SQL-01..11 and this file), or by hand FROM THE SEED-DATA FOLDER,
++-- because psql's \copy takes file names literally (it never expands variables):
++--   cd db/seed/data && psql -X -v ON_ERROR_STOP=1 [-v as_of=YYYY-MM-DD] -f ../../../qa/oracle/assertions_finance.sql "$DATABASE_URL"
++-- On Windows psql, options must come BEFORE the connection URL or they are silently ignored.
++-- Parameter: as_of (goal-state date; default 2026-09-18 = data snapshot).
++-- Tolerances: INR 0.01 for money, 0.01 percentage points for weights (SDET brief section 10).
++-- Exit status: 0 when every check has 0 violations; non-zero (psql error) otherwise.
++-- Side effects: none. Temp tables vanish with the session; rejected-write probes run in
++-- sub-transactions that always roll back (SQL-21..25), and SQL-26 proves nothing was left behind.
++
++\set QUIET on
++\pset footer off
++\if :{?as_of}
++\else
++  \set as_of 2026-09-18
++\endif
++
++-- ---------------------------------------------------------------- source CSVs (untouched files)
++CREATE TEMP TABLE src_instruments (instrument_id text, symbol text, instrument_name text, asset_class text,
++  sector text, exchange text, currency text, last_price numeric, price_as_of date, risk_band text);
++CREATE TEMP TABLE src_accounts (account_id text, customer_id text, account_type text, provider text,
++  opened_at date, status text, base_currency text);
++CREATE TEMP TABLE src_holdings (account_id text, instrument_id text, quantity numeric, avg_cost numeric,
++  snapshot_date date);
++CREATE TEMP TABLE src_risk (customer_id text, risk_score int, risk_level text, assessed_at date,
++  horizon_years int, liquidity_need text);
++CREATE TEMP TABLE src_goals (goal_id text, customer_id text, goal_type text, goal_name text,
++  target_amount numeric, current_funded_amount numeric, target_date date, priority text);
++-- line_no records file order: the data dictionary keeps the FIRST occurrence of a duplicate id.
++CREATE TEMP TABLE src_tx (line_no bigint GENERATED ALWAYS AS IDENTITY, transaction_id text,
++  account_id text, instrument_id text, transaction_type text, trade_date date, quantity numeric,
++  price numeric, amount numeric, status text);
++CREATE TEMP TABLE src_customers (customer_id text, full_name text, email text, phone text, city text,
++  state text, date_of_birth date, onboarded_at date, kyc_status text, segment text);
++
++\copy src_instruments FROM 'instruments.csv' WITH (FORMAT csv, HEADER true)
++\copy src_accounts FROM 'accounts.csv' WITH (FORMAT csv, HEADER true)
++\copy src_holdings FROM 'holdings_snapshot.csv' WITH (FORMAT csv, HEADER true)
++\copy src_risk FROM 'risk_profiles.csv' WITH (FORMAT csv, HEADER true)
++\copy src_goals FROM 'goals.csv' WITH (FORMAT csv, HEADER true)
++\copy src_tx (transaction_id, account_id, instrument_id, transaction_type, trade_date, quantity, price, amount, status) FROM 'transactions.csv' WITH (FORMAT csv, HEADER true, NULL '')
++\copy src_customers FROM 'customers.csv' WITH (FORMAT csv, HEADER true)
++
++-- Accepted source positions: exact duplicate rows count once (data dictionary / brief section 10).
++CREATE TEMP VIEW src_positions AS
++  SELECT DISTINCT h.account_id, a.customer_id, h.instrument_id, i.asset_class, h.quantity, h.avg_cost,
++         i.last_price, h.snapshot_date
++    FROM src_holdings h JOIN src_accounts a USING (account_id) JOIN src_instruments i USING (instrument_id);
++
++-- Accepted source ledger: first occurrence of each id, known instrument (or none for cash events),
++-- negative fee normalised to its absolute value (anomaly rule documented in the developer brief).
++CREATE TEMP VIEW src_ledger AS
++  SELECT t.transaction_id, t.account_id, NULLIF(t.instrument_id, '') AS instrument_id, t.transaction_type,
++         t.trade_date, t.quantity, t.price, abs(t.amount) AS amount, t.status
++    FROM (SELECT *, row_number() OVER (PARTITION BY transaction_id ORDER BY line_no) AS rn FROM src_tx) t
++   WHERE t.rn = 1
++     AND (NULLIF(t.instrument_id, '') IS NULL OR t.instrument_id IN (SELECT instrument_id FROM src_instruments));
++
++-- Brief section 10 goal rule: overdue = target date strictly before as-of AND not fully funded.
++CREATE TEMP VIEW src_goal_state AS
++  SELECT goal_id, current_funded_amount / target_amount * 100 AS funded_pct,
++         (target_date < DATE :'as_of' AND current_funded_amount < target_amount) AS overdue
++    FROM src_goals WHERE target_amount > 0;
++
++CREATE TEMP TABLE qa_results (id text PRIMARY KEY, description text, violations bigint);
++
++-- ---------------------------------------------------------------- AUM and positions
++INSERT INTO qa_results
++SELECT 'SQL-12', 'Positions: DB holdings equal accepted source rows (account, instrument, qty, avg cost, date)',
++  (SELECT count(*) FROM (
++     (SELECT account_id, instrument_id, quantity, avg_cost, snapshot_date FROM src_positions
++      EXCEPT SELECT account_id, instrument_id, quantity, avg_cost, snapshot_date FROM holdings_snapshot)
++     UNION ALL
++     (SELECT account_id, instrument_id, quantity, avg_cost, snapshot_date FROM holdings_snapshot
++      EXCEPT SELECT account_id, instrument_id, quantity, avg_cost, snapshot_date FROM src_positions)) d);
++
++INSERT INTO qa_results
++SELECT 'SQL-13', 'Customer AUM and cost basis: DB (unrounded) equal source CSV within INR 0.01, every customer',
++  (SELECT count(*) FROM src_customers c
++     LEFT JOIN (SELECT customer_id, sum(quantity * last_price) AS aum, sum(quantity * avg_cost) AS cost
++                  FROM src_positions GROUP BY 1) s USING (customer_id)
++     LEFT JOIN (SELECT a.customer_id, sum(h.quantity * i.last_price) AS aum, sum(h.quantity * h.avg_cost) AS cost
++                  FROM holdings_snapshot h JOIN accounts a USING (account_id) JOIN instruments i USING (instrument_id)
++                 GROUP BY 1) d USING (customer_id)
++    WHERE abs(coalesce(s.aum, 0) - coalesce(d.aum, 0)) > 0.01
++       OR abs(coalesce(s.cost, 0) - coalesce(d.cost, 0)) > 0.01);
++
++INSERT INTO qa_results
++SELECT 'SQL-14', '[DEF-001] Customer AUM from v_portfolio_positions (sum of 2-dp rounded rows) within INR 0.01 of unrounded source AUM',
++  (SELECT count(*) FROM
++     (SELECT customer_id, sum(quantity * last_price) AS aum FROM src_positions GROUP BY 1) s
++     JOIN (SELECT customer_id, sum(market_value) AS aum FROM v_portfolio_positions GROUP BY 1) v USING (customer_id)
++    WHERE abs(s.aum - v.aum) > 0.01);
++
++-- ---------------------------------------------------------------- allocation
++INSERT INTO qa_results
++SELECT 'SQL-15', 'Allocation: asset-class weights sum to 100 within 0.01 pp for every customer with AUM > 0; zero AUM gives no NaN/Infinity weight',
++  (WITH cls AS (SELECT a.customer_id, i.asset_class, sum(h.quantity * i.last_price) AS mv
++                  FROM holdings_snapshot h JOIN accounts a USING (account_id) JOIN instruments i USING (instrument_id)
++                 GROUP BY 1, 2),
++        w AS (SELECT customer_id, sum(mv) OVER (PARTITION BY customer_id) AS aum,
++                     mv / NULLIF(sum(mv) OVER (PARTITION BY customer_id), 0) * 100 AS weight FROM cls)
++   SELECT count(*) FROM (
++     SELECT customer_id FROM w WHERE aum > 0 GROUP BY 1 HAVING abs(sum(weight) - 100) > 0.01
++     UNION ALL
++     SELECT customer_id FROM w WHERE weight = 'NaN'::numeric OR (aum = 0 AND weight IS NOT NULL)) x);
++
++-- ---------------------------------------------------------------- latest risk profile
++INSERT INTO qa_results
++SELECT 'SQL-16', 'Risk: every customer has exactly one risk profile and it equals the latest-assessed source record',
++  (WITH latest AS (SELECT DISTINCT ON (customer_id) * FROM src_risk ORDER BY customer_id, assessed_at DESC)
++   SELECT count(*) FROM customers c
++     LEFT JOIN latest l USING (customer_id)
++     LEFT JOIN risk_profiles r USING (customer_id)
++    WHERE r.customer_id IS NULL
++       OR l.customer_id IS NULL
++       OR (r.risk_score, r.risk_level, r.assessed_at, r.horizon_years, r.liquidity_need)
++          IS DISTINCT FROM (l.risk_score, l.risk_level, l.assessed_at, l.horizon_years, l.liquidity_need));
++
++INSERT INTO qa_results
++SELECT 'SQL-17', 'Risk: no assessment dated after the data snapshot (2026-09-18) and no customer has more than one source record',
++  (SELECT count(*) FROM risk_profiles WHERE assessed_at > DATE '2026-09-18')
++  + (SELECT count(*) FROM (SELECT customer_id FROM src_risk GROUP BY 1 HAVING count(*) > 1) d);
++
++-- ---------------------------------------------------------------- goals
++INSERT INTO qa_results
++-- Source-driven: every seeded goal must be present and unchanged. Goals created later through the app
++-- are legitimate and ignored, so run on a freshly seeded DB if API tests have edited seeded goals.
++SELECT 'SQL-18', 'Goals: every seeded goal is in the DB unchanged (target, funded, date, customer) and its state (funded %, overdue at :as_of) matches the brief rule',
++  (SELECT count(*) FROM src_goals s LEFT JOIN goals g USING (goal_id)
++    WHERE g.goal_id IS NULL
++       OR (s.customer_id, s.target_amount, s.current_funded_amount, s.target_date)
++          IS DISTINCT FROM (g.customer_id, g.target_amount, g.current_funded_amount, g.target_date))
++  + (SELECT count(*) FROM src_goal_state s JOIN goals g USING (goal_id)
++      WHERE abs(s.funded_pct - g.current_funded_amount / g.target_amount * 100) > 0.01
++         OR s.overdue <> (g.target_date < DATE :'as_of' AND g.current_funded_amount < g.target_amount));
++
++-- ---------------------------------------------------------------- transactions and cash flow
++INSERT INTO qa_results
++SELECT 'SQL-19', 'Cash flow: v_monthly_net_flows equals an independent aggregation of settled, non-future BUY/SELL rows (same window), per customer-month',
++  (WITH ind AS (
++     SELECT a.customer_id, date_trunc('month', t.trade_date)::date AS month,
++            sum(t.amount) FILTER (WHERE t.transaction_type = 'BUY')  AS buy,
++            sum(t.amount) FILTER (WHERE t.transaction_type = 'SELL') AS sell
++       FROM transactions t JOIN accounts a USING (account_id)
++      WHERE t.status = 'SETTLED' AND t.transaction_type IN ('BUY', 'SELL') AND NOT t.is_future
++        AND t.trade_date >= date_trunc('month', CURRENT_DATE) - interval '11 months'
++      GROUP BY 1, 2)
++   SELECT count(*) FROM ind FULL JOIN v_monthly_net_flows v USING (customer_id, month)
++    WHERE ind.customer_id IS NULL OR v.customer_id IS NULL
++       OR abs(coalesce(ind.buy, 0) - v.buy_total) > 0.01
++       OR abs(coalesce(ind.sell, 0) - v.sell_total) > 0.01
++       OR abs((coalesce(ind.sell, 0) - coalesce(ind.buy, 0)) - v.net_flow) > 0.01);
++
++INSERT INTO qa_results
++SELECT 'SQL-20', 'Ledger: every accepted source transaction is stored once with the same account, type, date, status and amount; nothing extra',
++  (SELECT count(*) FROM src_ledger s
++     FULL JOIN (SELECT * FROM transactions WHERE import_batch_id = 'BATCH-INITIAL-SEED' OR import_batch_id IS NULL) t
++          USING (transaction_id)
++    WHERE s.transaction_id IS NULL OR t.transaction_id IS NULL
++       OR (s.account_id, s.instrument_id, s.transaction_type, s.trade_date, s.status)
++          IS DISTINCT FROM (t.account_id, t.instrument_id, t.transaction_type, t.trade_date, t.status)
++       OR abs(s.amount - t.amount) > 0.01);
++
++-- ---------------------------------------------------------------- invalid writes, isolated
++-- Returns 1 if the database ACCEPTS the write (a violation), 0 if a constraint rejects it.
++-- Either way the sub-transaction rolls back. Errors of any other kind are re-raised so a broken
++-- probe can never pass as "rejected".
++CREATE FUNCTION pg_temp.write_accepted(stmt text) RETURNS int LANGUAGE plpgsql AS $fn$
++BEGIN
++  EXECUTE stmt;
++  RAISE EXCEPTION USING ERRCODE = 'QA001', MESSAGE = 'write accepted';
++EXCEPTION
++  WHEN SQLSTATE 'QA001' THEN RETURN 1;
++  WHEN check_violation OR foreign_key_violation OR not_null_violation OR unique_violation THEN RETURN 0;
++END $fn$;
++
++INSERT INTO qa_results
++SELECT 'SQL-21', 'Rejected write: goal with target_amount 0 (isolated, rolled back)',
++  pg_temp.write_accepted($$INSERT INTO goals (goal_id, customer_id, goal_type, goal_name, target_amount, current_funded_amount, target_date, priority)
++                           VALUES ('QA-REJ-G1', 'C0002', 'TRAVEL', 'QA reject probe', 0, 0, DATE '2030-01-01', 'LOW')$$);
++INSERT INTO qa_results
++SELECT 'SQL-22', 'Rejected write: transaction with negative quantity (isolated, rolled back)',
++  pg_temp.write_accepted($$INSERT INTO transactions (transaction_id, account_id, instrument_id, transaction_type, trade_date, quantity, price, amount, status)
++                           VALUES ('QA-REJ-T1', 'A00002', NULL, 'BUY', DATE '2026-08-01', -1, 100, 100, 'SETTLED')$$);
++INSERT INTO qa_results
++SELECT 'SQL-23', 'Rejected write: transaction with unknown type GIFT (isolated, rolled back)',
++  pg_temp.write_accepted($$INSERT INTO transactions (transaction_id, account_id, instrument_id, transaction_type, trade_date, quantity, price, amount, status)
++                           VALUES ('QA-REJ-T2', 'A00002', NULL, 'GIFT', DATE '2026-08-01', 1, 100, 100, 'SETTLED')$$);
++INSERT INTO qa_results
++SELECT 'SQL-24', 'Rejected write: transaction for an unknown account (isolated, rolled back)',
++  pg_temp.write_accepted($$INSERT INTO transactions (transaction_id, account_id, instrument_id, transaction_type, trade_date, quantity, price, amount, status)
++                           VALUES ('QA-REJ-T3', 'A99999', NULL, 'BUY', DATE '2026-08-01', 1, 100, 100, 'SETTLED')$$);
++INSERT INTO qa_results
++SELECT 'SQL-25', '[DEF-008] Rejected write: transaction amount NaN (isolated, rolled back)',
++  pg_temp.write_accepted($$INSERT INTO transactions (transaction_id, account_id, instrument_id, transaction_type, trade_date, quantity, price, amount, status)
++                           VALUES ('QA-REJ-T4', 'A00002', NULL, 'BUY', DATE '2026-08-01', 1, 100, 'NaN', 'SETTLED')$$);
++
++-- ---------------------------------------------------------------- import rollback / audit
++INSERT INTO qa_results
++SELECT 'SQL-26', 'Rollback and audit: no probe row left behind, no ledger NaN, and every imported transaction has an import_rows audit record',
++  (SELECT count(*) FROM goals WHERE goal_id LIKE 'QA-REJ-%')
++  + (SELECT count(*) FROM transactions WHERE transaction_id LIKE 'QA-REJ-%')
++  + (SELECT count(*) FROM transactions WHERE amount = 'NaN'::numeric)
++  + (SELECT count(*) FROM transactions t
++      WHERE t.import_batch_id IS NOT NULL
++        AND NOT EXISTS (SELECT 1 FROM import_rows r WHERE r.batch_id = t.import_batch_id
++                                                     AND r.transaction_id = t.transaction_id));
++
++-- ---------------------------------------------------------------- report and exit status
++\echo 'fixture: seed CSVs in db/seed/data (unmodified) | goal as-of:' :as_of
++SELECT id, description, violations, CASE WHEN violations = 0 THEN 'PASS' ELSE 'FAIL' END AS result
++  FROM qa_results ORDER BY id;
++
++SELECT count(*) AS failed_checks, count(*) > 0 AS any_failed FROM qa_results WHERE violations > 0 \gset
++\if :any_failed
++  \echo 'RESULT: FAIL -' :failed_checks 'check(s) with violations'
++  SELECT 1/0 AS assertion_failure;
++\else
++  \echo 'RESULT: PASS - all checks 0 violations'
++\endif
+diff --git a/qa/package.json b/qa/package.json
+index 281ccd4..2ca4956 100644
+--- a/qa/package.json
++++ b/qa/package.json
+@@ -1,16 +1,19 @@
+-{
+-  "name": "@finpilot/qa",
+-  "private": true,
+-  "type": "module",
+-  "description": "Independent black-box QA suites for FinPilot (no imports from app code).",
+-  "scripts": {
+-    "reset-db": "bash scripts/reset-db.sh",
+-    "test:api": "vitest run --config vitest.config.ts",
+-    "test:oracle": "python3 oracle/oracle.py fixture",
+-    "test:sql": "psql -d \"${DATABASE_URL:-postgresql://finpilot:finpilot@localhost:5432/finpilot}\" -f oracle/assertions.sql",
+-    "test:ui": "playwright test",
+-    "test:gate": "vitest run --config vitest.config.ts -t \"^(?!.*\\[DEF-).*$\"",
+-    "perf:steady": "node perf/load.mjs steady 60 1.5",
++{
++  "name": "@finpilot/qa",
++  "private": true,
++  "type": "module",
++  "description": "Independent black-box QA suites for FinPilot (no imports from app code).",
++  "scripts": {
++    "reset-db": "bash scripts/reset-db.sh",
++    "test:api": "vitest run --config vitest.config.ts",
++    "test:oracle": "node scripts/run-oracle.mjs fixture",
++    "test:sql": "bash scripts/run-sql.sh",
++    "test:sql:gate": "bash scripts/run-sql.sh --gate",
++    "test:ui": "playwright test",
++    "test:gate": "vitest run --config vitest.config.ts -t \"^(?!.*\\[DEF-).*$\"",
++    "test:int": "vitest run --config vitest.config.ts -t \"\\[INT\\]\"",
++    "perf:steady": "node perf/load.mjs steady 60 1.5",
++    "perf:explain": "bash perf/explain_plans.sh reports/explain_plans.txt",
+     "suite": "node framework/run.ts",
+     "suite:list": "node framework/run.ts --list",
+     "suite:gate": "node framework/run.ts --group gate",
+@@ -19,10 +22,10 @@
+   },
+   "engines": {
+     "node": ">=22.18.0"
+-  },
+-  "devDependencies": {
+-    "@playwright/test": "1.63.0",
+-    "@types/node": "^24.0.0",
+-    "vitest": "^4.1.0"
+-  }
+-}
++  },
++  "devDependencies": {
++    "@playwright/test": "1.63.0",
++    "@types/node": "^24.0.0",
++    "vitest": "^4.1.0"
++  }
++}
+diff --git a/qa/perf/explain_plans.sh b/qa/perf/explain_plans.sh
+new file mode 100755
+index 0000000..6af3d33
+--- /dev/null
++++ b/qa/perf/explain_plans.sh
+@@ -0,0 +1,61 @@
++#!/usr/bin/env bash
++# EXPLAIN (ANALYZE, BUFFERS) for three representative read paths, using the same SQL the API issues:
++#   Q1 portfolio read      apps/api/src/portfolio/portfolio.service.ts   (v_portfolio_positions, one customer)
++#   Q2 customer list/AUM   apps/api/src/customers/customers.service.ts   (AUM aggregate over the whole view, sort by AUM)
++#   Q3 transactions page   apps/api/src/transactions/transactions.service.ts (count + first page, one customer)
++# Read-only. Runs ANALYZE first so plans do not depend on autovacuum timing, then 1 warm-up and 3 measured
++# runs per query. Raw plans go to the output file; the analysis lives in 06_Performance_and_Resilience.
++#
++# Usage: bash qa/perf/explain_plans.sh [output_file]       (DATABASE_URL from the environment or .env)
++set -euo pipefail
++cd "$(dirname "$0")/../.."
++if [ -z "${DATABASE_URL:-}" ] && [ -f .env ]; then set -a; . ./.env; set +a; fi
++OUT="${1:-qa/reports/explain_plans.txt}"
++mkdir -p "$(dirname "$OUT")"
++CUSTOMER="${QA_EXPLAIN_CUSTOMER:-C0020}"   # 3 accounts, 21 positions, 6 asset classes (largest seeded portfolio used in REC-02)
++
++# psql options must precede the URL (Windows psql ignores options after the first non-option argument).
++q() { psql -X -q -v ON_ERROR_STOP=1 -c "$1" "$DATABASE_URL" </dev/null; }
++
++Q1="SELECT account_id, customer_id, account_type, provider, account_status, base_currency, instrument_id, symbol,
++       instrument_name, asset_class, sector, risk_band, last_price, price_as_of, quantity, avg_cost, snapshot_date,
++       market_value, cost_basis, unrealised_pnl, unrealised_pnl_pct
++  FROM v_portfolio_positions WHERE customer_id = '$CUSTOMER' ORDER BY account_id ASC, market_value DESC"
++
++Q2="SELECT c.customer_id, c.full_name, c.email, c.segment, c.kyc_status,
++       coalesce(acc.sub_account_count, 0) AS account_count, coalesce(p.sub_aum, 0) AS aum, rp.risk_level
++  FROM customers c
++  LEFT JOIN (SELECT customer_id AS sub_customer_id, round(coalesce(sum(market_value), 0), 2) AS sub_aum
++               FROM v_portfolio_positions GROUP BY customer_id) p ON c.customer_id = p.sub_customer_id
++  LEFT JOIN (SELECT customer_id, count(*)::int AS sub_account_count FROM accounts GROUP BY customer_id) acc
++         ON c.customer_id = acc.customer_id
++  LEFT JOIN risk_profiles rp ON c.customer_id = rp.customer_id
++ ORDER BY coalesce(p.sub_aum, 0) DESC, c.customer_id ASC LIMIT 20 OFFSET 0"
++
++Q3="SELECT t.transaction_id, t.account_id, a.account_type, t.instrument_id, i.symbol, t.transaction_type, t.trade_date,
++       t.quantity, t.price, t.amount, t.status, t.is_future
++  FROM transactions t JOIN accounts a ON t.account_id = a.account_id
++  LEFT JOIN instruments i ON t.instrument_id = i.instrument_id
++ WHERE a.customer_id = '$CUSTOMER'
++ ORDER BY t.trade_date DESC, t.transaction_id DESC LIMIT 100 OFFSET 0"
++
++{
++  echo "# explain_plans.sh  $(date -u +%FT%TZ)  customer=$CUSTOMER"
++  q "SELECT version()" | sed -n 3p
++  q "SELECT (SELECT count(*) FROM customers) AS customers, (SELECT count(*) FROM accounts) AS accounts,
++            (SELECT count(*) FROM holdings_snapshot) AS holdings, (SELECT count(*) FROM transactions) AS transactions"
++  q "ANALYZE"
++  # One psql session per query, like a pooled API connection: the warm-up statement also warms the
++  # catalog cache, so measured planning time is not inflated by a cold connection (a first statement on
++  # a new connection plans in ~4-8 ms here vs ~0.2-0.5 ms warm).
++  for name in Q1 Q2 Q3; do
++    sql="${!name}"
++    echo; echo "================ $name ================"; echo "$sql"
++    {
++      echo "SELECT count(*) AS warmup_rows FROM ($sql) w;"   # warm-up (shared buffers + catalog cache)
++      for run in 1 2 3; do echo "\\echo '---- $name run $run'"; echo "EXPLAIN (ANALYZE, BUFFERS, SETTINGS) $sql;"; done
++    } | psql -X -q -v ON_ERROR_STOP=1 -f - "$DATABASE_URL"
++  done
++} > "$OUT"
++echo "wrote $OUT"
++grep -E "^(=|---- )|Execution Time|Planning Time" "$OUT"
+diff --git a/qa/scripts/ci-local.sh b/qa/scripts/ci-local.sh
+index 70dff5e..f24f2be 100755
+--- a/qa/scripts/ci-local.sh
++++ b/qa/scripts/ci-local.sh
+@@ -22,7 +22,7 @@ step "reset + migrate + seed" bash qa/scripts/reset-db.sh
+ step "existing api e2e" pnpm --fail-if-no-match --filter api test:e2e
+ step "build + start api" restart_api
+ step "smoke" bash -c "curl -sf localhost:3001/api/v1/health && curl -sf -X POST localhost:3001/api/v1/auth/login -H 'content-type: application/json' -d '{\"email\":\"viewer@finpilot.test\",\"password\":\"Viewer#2026\"}' >/dev/null"
+-step "oracle fixture" python3 qa/oracle/oracle.py fixture
+-step "sql assertions" bash -c "psql -d postgresql://finpilot:finpilot@localhost:5432/finpilot -tA -F, -f qa/oracle/assertions.sql | tee /tmp/sqla.csv && ! awk -F, 'NF==3 && \$3 != 0' /tmp/sqla.csv | grep -q ."
++step "oracle fixture" node qa/scripts/run-oracle.mjs fixture
++step "sql assertions (SQL-01..26, gate)" bash qa/scripts/run-sql.sh --gate
+ step "api black-box (gate)" bash -c "sleep 61; cd qa && npx vitest run -t '$P'"
+ echo "CI RESULT: PASSED" | tee -a "$LOG"
+diff --git a/qa/scripts/reset-db.sh b/qa/scripts/reset-db.sh
+index 807d47c..070915f 100755
+--- a/qa/scripts/reset-db.sh
++++ b/qa/scripts/reset-db.sh
+@@ -5,6 +5,7 @@ cd "$(dirname "$0")/../.."
+ # .env is optional: in Docker and CI the variables come from the environment.
+ if [ -f .env ]; then set -a; source .env; set +a; fi
+ : "${DATABASE_URL:?DATABASE_URL is not set (copy .env.example to .env, or export it)}"
+-psql "$DATABASE_URL" -q -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' -c 'DROP SCHEMA IF EXISTS drizzle CASCADE;'
++# Options before the URL: Windows psql ignores options after the first non-option argument.
++psql -X -q -v ON_ERROR_STOP=1 -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' -c 'DROP SCHEMA IF EXISTS drizzle CASCADE;' "$DATABASE_URL" </dev/null
+ pnpm db:migrate >/dev/null
+ pnpm db:seed | tail -3
+diff --git a/qa/scripts/run-oracle.mjs b/qa/scripts/run-oracle.mjs
+new file mode 100644
+index 0000000..9e987bf
+--- /dev/null
++++ b/qa/scripts/run-oracle.mjs
+@@ -0,0 +1,11 @@
++// Runs the oracle fixture with a working Python on any OS (python3 on Linux/macOS, python on Windows,
++// or $PYTHON). Exit status is the oracle's own.
++import { spawnSync } from 'node:child_process';
++import { fileURLToPath } from 'node:url';
++import path from 'node:path';
++
++const here = path.dirname(fileURLToPath(import.meta.url));
++const py = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
++const r = spawnSync(py, [path.resolve(here, '../oracle/oracle.py'), ...process.argv.slice(2)], { stdio: 'inherit' });
++if (r.error) { console.error(`cannot run ${py}: ${r.error.message} (set PYTHON=<interpreter>)`); process.exit(2); }
++process.exit(r.status ?? 1);
+diff --git a/qa/scripts/run-sql.sh b/qa/scripts/run-sql.sh
+new file mode 100755
+index 0000000..3c6dcce
+--- /dev/null
++++ b/qa/scripts/run-sql.sh
+@@ -0,0 +1,41 @@
++#!/usr/bin/env bash
++# Runs every SQL assertion and gates on the result:
++#   SQL-01..11  qa/oracle/assertions.sql           (seed ingestion integrity)
++#   SQL-12..26  qa/oracle/assertions_finance.sql   (source CSV -> DB reconciliation, AUM, allocation,
++#                                                    risk, goals, cash flow, isolated rejected writes)
++# Exit 0 only if every check reports 0 violations. Known-defect checks are tagged [DEF-xxx] and fail
++# until the defect is fixed, like the API suite. Pass --gate (or QA_SQL_GATE=1) to exclude them (CI gate subset).
++# Usage: bash qa/scripts/run-sql.sh [--gate] [as_of YYYY-MM-DD]      (DATABASE_URL from the environment or .env)
++set -uo pipefail
++ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
++if [ -z "${DATABASE_URL:-}" ] && [ -f "$ROOT/.env" ]; then set -a; . "$ROOT/.env"; set +a; fi
++if [ "${1:-}" = "--gate" ]; then QA_SQL_GATE=1; shift; fi
++AS_OF="${1:-2026-09-18}"
++status=0
++
++echo "== SQL-01..11 (assertions.sql)"
++# Options before the URL: Windows psql silently ignores options that follow the first non-option argument.
++out=$(psql -X -v ON_ERROR_STOP=1 -f "$ROOT/qa/oracle/assertions.sql" "$DATABASE_URL" </dev/null) || status=1
++echo "$out"
++# Data rows look like " SQL-07 | description | 0" - fail on any non-zero last column.
++bad=$(echo "$out" | awk -F'|' '/^ *SQL-[0-9]+ *\|/ { gsub(/ /, "", $NF); if ($NF != "0") print $1 }')
++rows=$(echo "$out" | grep -cE '^ *SQL-[0-9]+ *\|')
++[ "$rows" -eq 11 ] || { echo "expected 11 result rows, got $rows"; status=1; }
++[ -z "$bad" ] || { echo "violations in:$bad"; status=1; }
++
++echo; echo "== SQL-12..26 (assertions_finance.sql, as_of=$AS_OF)"
++# \copy reads the seed CSVs by relative name, so run from the seed-data folder.
++out2=$(cd "$ROOT/db/seed/data" && psql -X -v ON_ERROR_STOP=1 -v as_of="$AS_OF" \
++       -f "$ROOT/qa/oracle/assertions_finance.sql" "$DATABASE_URL" </dev/null 2>&1)
++rc=$?
++echo "$out2" | grep -v "division by zero"
++if [ "${QA_SQL_GATE:-0}" = "1" ]; then
++  bad2=$(echo "$out2" | awk -F'|' '/^ *SQL-[0-9]+ *\|/ && $2 !~ /\[DEF-/ && $NF ~ /FAIL/ { print $1 }')
++  [ -z "$bad2" ] || { echo "gate violations in:$bad2"; status=1; }
++  echo "(gate mode: [DEF-xxx] checks reported, not gating)"
++else
++  [ $rc -eq 0 ] || status=1
++fi
++
++echo; [ $status -eq 0 ] && echo "SQL RESULT: PASS" || echo "SQL RESULT: FAIL"
++exit $status

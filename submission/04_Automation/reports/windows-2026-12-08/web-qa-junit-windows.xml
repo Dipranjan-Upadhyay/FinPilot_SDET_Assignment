@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="25" failures="6" errors="0" time="0.0185436">
+    <testsuite name="__tests__/qa-sdet.test.ts" timestamp="2026-12-08T04:48:40.326Z" hostname="BabaD" tests="25" failures="6" errors="0" skipped="0" time="0.0185436">
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-01 valid input passes" time="0.0020775">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-02.1 rejects name 2 chars" time="0.000216">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-02.2 rejects name 61 chars" time="0.0001071">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-02.3 rejects target 0" time="0.0000984">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-02.4 rejects target text" time="0.0000875">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-02.5 rejects funded negative" time="0.0000829">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-02.6 rejects bad date" time="0.0000811">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-03 accepts 3 and 60 character names (boundaries)" time="0.0001629">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-04 [DEF-012] overfunded goal is valid (brief §10; API accepts it with 201)" time="0.0047056">
+            <failure message="expected false to be true // Object.is equality" type="AssertionError">
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ __tests__/qa-sdet.test.ts:36:106
+            </failure>
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-05 [DEF-012] editing a seeded overfunded goal is not blocked when funded is unchanged" time="0.0007509">
+            <failure message="expected &apos;Funded amount can\&apos;t be more than the…&apos; to be undefined" type="AssertionError">
+AssertionError: expected &apos;Funded amount can\&apos;t be more than the…&apos; to be undefined
+
+- Expected:
+undefined
+
++ Received:
+&quot;Funded amount can&apos;t be more than the target.&quot;
+
+ ❯ __tests__/qa-sdet.test.ts:40:42
+            </failure>
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-06 [DEF-013] a date in the past (yesterday, real clock) is rejected - API rejects it with 422" time="0.0003712">
+            <failure message="expected true to be false // Object.is equality" type="AssertionError">
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ __tests__/qa-sdet.test.ts:43:94
+            </failure>
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-07 today is accepted (boundary, API accepts today)" time="0.0001056">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-GOAL goal form validation vs brief and API contract &gt; UI-GOAL-08 amounts with thousands separators are parsed" time="0.000073">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-DATE overdue / relative dates use the same &quot;today&quot; as the API &gt; UI-DATE-01 [DEF-013] daysFromToday(today) is 0 on the real clock" time="0.0003848">
+            <failure message="expected 38 to be +0 // Object.is equality" type="AssertionError">
+AssertionError: expected 38 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 38
+
+ ❯ __tests__/qa-sdet.test.ts:55:40
+            </failure>
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-DATE overdue / relative dates use the same &quot;today&quot; as the API &gt; UI-DATE-02 [DEF-013] yesterday is shown as overdue" time="0.000435">
+            <failure message="expected false to be true // Object.is equality" type="AssertionError">
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ __tests__/qa-sdet.test.ts:58:55
+            </failure>
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-DATE overdue / relative dates use the same &quot;today&quot; as the API &gt; UI-DATE-03 far-future date is not late" time="0.0000858">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-FMT formatting never shows NaN/Infinity &gt; UI-FMT-01.1 inr(null) is a safe placeholder" time="0.0001782">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-FMT formatting never shows NaN/Infinity &gt; UI-FMT-01.2 inr(undefined) is a safe placeholder" time="0.0000788">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-FMT formatting never shows NaN/Infinity &gt; UI-FMT-01.3 inr(NaN) is a safe placeholder" time="0.0000381">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-FMT formatting never shows NaN/Infinity &gt; UI-FMT-01.4 inr(Infinity) is a safe placeholder" time="0.0002243">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-FMT formatting never shows NaN/Infinity &gt; UI-FMT-02.1 pct(null) is a safe placeholder" time="0.0001134">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-FMT formatting never shows NaN/Infinity &gt; UI-FMT-02.2 pct(NaN) is a safe placeholder" time="0.0000393">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-FMT formatting never shows NaN/Infinity &gt; UI-FMT-03 INR uses Indian grouping and 2 decimals" time="0.0001035">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-FMT formatting never shows NaN/Infinity &gt; UI-FMT-04 negative P&amp;L keeps its sign" time="0.0001122">
+        </testcase>
+        <testcase classname="__tests__/qa-sdet.test.ts" name="UI-PROXY gateway error contract &gt; UI-PROXY-01 [DEF-014] backend unreachable gives 502 with a user-meaningful message" time="0.0062713">
+            <system-out>
+TypeError: fetch failed
+    at C:/Users/digbj/AppData/Local/Temp/claude/s/434477642226/scratchpad/repo/apps/web/__tests__/qa-sdet.test.ts:84:46
+    at file:///C:/Users/digbj/AppData/Local/Temp/claude/s/434477642226/scratchpad/repo/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:302:11
+    at file:///C:/Users/digbj/AppData/Local/Temp/claude/s/434477642226/scratchpad/repo/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:26
+    at file:///C:/Users/digbj/AppData/Local/Temp/claude/s/434477642226/scratchpad/repo/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:2326:20
+    at new Promise (&lt;anonymous&gt;)
+    at runWithCancel (file:///C:/Users/digbj/AppData/Local/Temp/claude/s/434477642226/scratchpad/repo/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:2323:10)
+    at file:///C:/Users/digbj/AppData/Local/Temp/claude/s/434477642226/scratchpad/repo/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:2305:20
+    at new Promise (&lt;anonymous&gt;)
+    at runWithTimeout (file:///C:/Users/digbj/AppData/Local/Temp/claude/s/434477642226/scratchpad/repo/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:2272:10)
+    at file:///C:/Users/digbj/AppData/Local/Temp/claude/s/434477642226/scratchpad/repo/node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:2956:64
+
+            </system-out>
+            <failure message="expected &apos;test&apos; not to be &apos;test&apos; // Object.is equality" type="AssertionError">
+AssertionError: expected &apos;test&apos; not to be &apos;test&apos; // Object.is equality
+ ❯ __tests__/qa-sdet.test.ts:89:30
+            </failure>
+        </testcase>
+    </testsuite>
+</testsuites>

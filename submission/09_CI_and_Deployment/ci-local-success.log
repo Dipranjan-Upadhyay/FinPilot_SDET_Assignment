@@ -1,0 +1,1601 @@
+git: 8496e3c branch qa/sdet-assessment
+### STEP: install (frozen lockfile)  (08:08:09)
+Scope: all 5 workspace projects
+Already up to date
+Done in 390ms using pnpm v11.10.0
+    PASS
+### STEP: build shared  (08:08:10)
+$ tsc
+    PASS
+### STEP: lint  (08:08:12)
+$ pnpm -r lint
+Scope: 4 of 5 workspace projects
+apps/web lint$ eslint
+apps/api lint$ oxlint --type-aware src/ test/
+apps/api lint: Done
+apps/web lint: /home/claude/work/repo/apps/web/src/app/api/[...path]/route.ts
+apps/web lint:   205:11  warning  'msg' is assigned a value but never used  @typescript-eslint/no-unused-vars
+apps/web lint: ✖ 1 problem (0 errors, 1 warning)
+apps/web lint: Done
+    PASS
+### STEP: type-check  (08:08:19)
+$ pnpm -r type-check
+Scope: 4 of 5 workspace projects
+packages/shared type-check$ tsc --noEmit
+packages/shared type-check: Done
+apps/api type-check$ tsc --noEmit
+apps/web type-check$ tsc --noEmit
+apps/web type-check: Done
+apps/api type-check: Done
+    PASS
+### STEP: unit api (gate)  (08:08:26)
+
+ RUN  v4.1.12 /home/claude/work/repo/apps/api
+
+
+ Test Files  19 passed (19)
+      Tests  101 passed | 9 skipped (110)
+   Start at  08:08:27
+   Duration  10.03s (transform 545ms, setup 0ms, import 7.75s, tests 363ms, environment 1ms)
+
+    PASS
+### STEP: unit web (gate)  (08:08:37)
+
+ RUN  v4.1.12 /home/claude/work/repo/apps/web
+
+
+ Test Files  9 passed (9)
+      Tests  122 passed | 6 skipped (128)
+   Start at  08:08:38
+   Duration  2.15s (transform 297ms, setup 0ms, import 1.07s, tests 97ms, environment 1ms)
+
+    PASS
+### STEP: reset + migrate + seed  (08:08:40)
+NOTICE:  drop cascades to 12 other objects
+DETAIL:  drop cascades to table customers
+drop cascades to table instruments
+drop cascades to table accounts
+drop cascades to table risk_profiles
+drop cascades to table goals
+drop cascades to table holdings_snapshot
+drop cascades to table transactions
+drop cascades to table import_batches
+drop cascades to table import_rows
+drop cascades to table users
+drop cascades to view v_monthly_net_flows
+drop cascades to view v_portfolio_positions
+NOTICE:  drop cascades to table drizzle.__drizzle_migrations
+$ pnpm --filter api db:migrate
+$ pnpm build && node dist/database/migrate.js
+$ nest build
+$ pnpm --filter api db:seed
+$ pnpm build && node dist/database/seed.js
+$ nest build
+======================================================================
+Database Seeding & Reconciliation Completed Successfully!
+======================================================================
+    PASS
+### STEP: existing api e2e  (08:08:54)
+$ vitest run --config ./vitest.config.e2e.ts
+
+ RUN  v4.1.12 /home/claude/work/repo/apps/api
+
+[08:08:56] [32mINFO[39m (18954): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 1,
+      "method": "GET",
+      "url": "/api/v1/customers/C0001/goals",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001",
+          "goals"
+        ]
+      },
+      "headers": {
+        "host": "127.0.0.1:41883",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 45666
+    }
+    [35mres[39m: {
+      "statusCode": 401,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "77",
+        "etag": "W/\"4d-GqJRHLPhgBF3yVCKySnU12ZXTG0\""
+      }
+    }
+    [35mresponseTime[39m: 5
+[08:08:56] [32mINFO[39m (18954): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 2,
+      "method": "GET",
+      "url": "/api/v1/customers/C0001/goals",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001",
+          "goals"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:38649",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 37886
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "98",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "392",
+        "etag": "W/\"188-tDTUXw0d4D/hVHSlavaFORya3kU\""
+      }
+    }
+    [35mresponseTime[39m: 3
+[08:08:56] [32mINFO[39m (18954): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 3,
+      "method": "GET",
+      "url": "/api/v1/customers/C9999/goals",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C9999",
+          "goals"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:39227",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 35140
+    }
+    [35mres[39m: {
+      "statusCode": 404,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "97",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "90",
+        "etag": "W/\"5a-wUenIEdwmAC06bgvmDcCMYWBuqU\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:08:56] [32mINFO[39m (18954): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 4,
+      "method": "POST",
+      "url": "/api/v1/customers/C0001/goals",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001",
+          "goals"
+        ]
+      },
+      "headers": {
+        "content-type": "application/json",
+        "host": "127.0.0.1:44863",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "118",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 35306
+    }
+    [35mres[39m: {
+      "statusCode": 401,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "77",
+        "etag": "W/\"4d-GqJRHLPhgBF3yVCKySnU12ZXTG0\""
+      }
+    }
+    [35mresponseTime[39m: 0
+[08:08:56] [32mINFO[39m (18954): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 5,
+      "method": "POST",
+      "url": "/api/v1/customers/C0001/goals",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001",
+          "goals"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "content-type": "application/json",
+        "host": "127.0.0.1:35033",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "118",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 52116
+    }
+    [35mres[39m: {
+      "statusCode": 201,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "98",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "386",
+        "etag": "W/\"182-u+22M3wHMoW6PMaL8eA4LyfFAus\""
+      }
+    }
+    [35mresponseTime[39m: 3
+[08:08:56] [32mINFO[39m (18954): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 6,
+      "method": "POST",
+      "url": "/api/v1/customers/C0001/goals",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001",
+          "goals"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "content-type": "application/json",
+        "host": "127.0.0.1:42773",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "118",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 58312
+    }
+    [35mres[39m: {
+      "statusCode": 422,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "97",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "105",
+        "etag": "W/\"69-xdXg8hCOANFUpGQQ6Zbrf6BvO1Y\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:08:56] [32mINFO[39m (18954): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 7,
+      "method": "PATCH",
+      "url": "/api/v1/goals/G00001",
+      "query": {},
+      "params": {
+        "splat": [
+          "goals",
+          "G00001"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "content-type": "application/json",
+        "host": "127.0.0.1:40401",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "34",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 40138
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "198",
+        "etag": "W/\"c6-YQgZIsLVgs3WcRv91KiHzKZoK/k\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:08:56] [32mINFO[39m (18954): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 8,
+      "method": "PATCH",
+      "url": "/api/v1/goals/G00001",
+      "query": {},
+      "params": {
+        "splat": [
+          "goals",
+          "G00001"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "content-type": "application/json",
+        "host": "127.0.0.1:39757",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "27",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 52590
+    }
+    [35mres[39m: {
+      "statusCode": 422,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "98",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "124",
+        "etag": "W/\"7c-GkCo6JX4iLfuS1cDRVienwxVC3A\""
+      }
+    }
+    [35mresponseTime[39m: 0
+[08:08:56] [32mINFO[39m (18954): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 9,
+      "method": "PATCH",
+      "url": "/api/v1/goals/G99999",
+      "query": {},
+      "params": {
+        "splat": [
+          "goals",
+          "G99999"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "content-type": "application/json",
+        "host": "127.0.0.1:37287",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "20",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 36894
+    }
+    [35mres[39m: {
+      "statusCode": 404,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "97",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "87",
+        "etag": "W/\"57-+jwn+58Czrc0EOzt00dGt62qfX4\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:08:56] [32mINFO[39m (18954): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 10,
+      "method": "DELETE",
+      "url": "/api/v1/goals/G00001",
+      "query": {},
+      "params": {
+        "splat": [
+          "goals",
+          "G00001"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:36325",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 38962
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "34",
+        "etag": "W/\"22-Z/lhRccL8q/XMQPItGZi5wNuVEE\""
+      }
+    }
+    [35mresponseTime[39m: 2
+[08:08:57] [32mINFO[39m (18966): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 1,
+      "method": "GET",
+      "url": "/api/v1/customers",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers"
+        ]
+      },
+      "headers": {
+        "host": "127.0.0.1:46829",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 56900
+    }
+    [35mres[39m: {
+      "statusCode": 401,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "77",
+        "etag": "W/\"4d-GqJRHLPhgBF3yVCKySnU12ZXTG0\""
+      }
+    }
+    [35mresponseTime[39m: 6
+[08:08:57] [32mINFO[39m (18966): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 2,
+      "method": "GET",
+      "url": "/api/v1/customers/C0001",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001"
+        ]
+      },
+      "headers": {
+        "host": "127.0.0.1:36865",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 53814
+    }
+    [35mres[39m: {
+      "statusCode": 401,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "77",
+        "etag": "W/\"4d-GqJRHLPhgBF3yVCKySnU12ZXTG0\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:08:58] [32mINFO[39m (18966): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 3,
+      "method": "GET",
+      "url": "/api/v1/customers?page=1&limit=20&segment=Affluent",
+      "query": {
+        "page": "1",
+        "limit": "20",
+        "segment": "Affluent"
+      },
+      "params": {
+        "splat": [
+          "customers"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:42937",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 34388
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "287",
+        "etag": "W/\"11f-IR51WvtVZHlg/TdAI9Q9TOQdkCk\""
+      }
+    }
+    [35mresponseTime[39m: 5
+[08:08:58] [32mINFO[39m (18966): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 4,
+      "method": "GET",
+      "url": "/api/v1/customers/C0001",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:42589",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 38486
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "409",
+        "etag": "W/\"199-nqRjJja0JXnHPovP2SjQDCkG0DY\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:08:59] [32mINFO[39m (18980): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 1,
+      "method": "GET",
+      "url": "/api/v1/customers/C0001/portfolio",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001",
+          "portfolio"
+        ]
+      },
+      "headers": {
+        "host": "127.0.0.1:44269",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 49160
+    }
+    [35mres[39m: {
+      "statusCode": 401,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "77",
+        "etag": "W/\"4d-GqJRHLPhgBF3yVCKySnU12ZXTG0\""
+      }
+    }
+    [35mresponseTime[39m: 4
+[08:08:59] [32mINFO[39m (18980): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 2,
+      "method": "GET",
+      "url": "/api/v1/customers/C0001/cashflow",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001",
+          "cashflow"
+        ]
+      },
+      "headers": {
+        "host": "127.0.0.1:39973",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 47476
+    }
+    [35mres[39m: {
+      "statusCode": 401,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "77",
+        "etag": "W/\"4d-GqJRHLPhgBF3yVCKySnU12ZXTG0\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:08:59] [32mINFO[39m (18980): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 3,
+      "method": "GET",
+      "url": "/api/v1/customers/C0001/portfolio",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001",
+          "portfolio"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:46711",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 33198
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "984",
+        "etag": "W/\"3d8-zPFIJ53TU4Jf32Hf9idzTH8XQ6E\""
+      }
+    }
+    [35mresponseTime[39m: 2
+[08:08:59] [32mINFO[39m (18980): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 4,
+      "method": "GET",
+      "url": "/api/v1/customers/C0001/cashflow",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001",
+          "cashflow"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:35405",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 60824
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "105",
+        "etag": "W/\"69-YpL7ELgMUrh/sFADH+3/+tLtFkQ\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:08:59] [32mINFO[39m (18980): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 5,
+      "method": "GET",
+      "url": "/api/v1/customers/C9999/portfolio",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C9999",
+          "portfolio"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:32823",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 42076
+    }
+    [35mres[39m: {
+      "statusCode": 404,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "90",
+        "etag": "W/\"5a-wUenIEdwmAC06bgvmDcCMYWBuqU\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:09:00] [32mINFO[39m (18992): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 1,
+      "method": "GET",
+      "url": "/api/v1/auth/me",
+      "query": {},
+      "params": {
+        "splat": [
+          "auth",
+          "me"
+        ]
+      },
+      "headers": {
+        "host": "127.0.0.1:33143",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 49000
+    }
+    [35mres[39m: {
+      "statusCode": 401,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "77",
+        "etag": "W/\"4d-GqJRHLPhgBF3yVCKySnU12ZXTG0\""
+      }
+    }
+    [35mresponseTime[39m: 4
+[08:09:00] [32mINFO[39m (18992): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 2,
+      "method": "POST",
+      "url": "/api/v1/auth/login",
+      "query": {},
+      "params": {
+        "splat": [
+          "auth",
+          "login"
+        ]
+      },
+      "headers": {
+        "content-type": "application/json",
+        "host": "127.0.0.1:33227",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "59",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 59786
+    }
+    [35mres[39m: {
+      "statusCode": 401,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "80",
+        "etag": "W/\"50-GrMlekmWmbBOHu7ZnTVSDiiqXpM\""
+      }
+    }
+    [35mresponseTime[39m: 4
+[08:09:00] [32mINFO[39m (18992): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 3,
+      "method": "POST",
+      "url": "/api/v1/auth/login",
+      "query": {},
+      "params": {
+        "splat": [
+          "auth",
+          "login"
+        ]
+      },
+      "headers": {
+        "content-type": "application/json",
+        "host": "127.0.0.1:38225",
+        "accept-encoding": "gzip, deflate",
+        "content-length": "57",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 44672
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "151",
+        "etag": "W/\"97-zdCq1cMFtTKV3tmMkCygJqAeQXQ\""
+      }
+    }
+    [35mresponseTime[39m: 2
+[08:09:00] [32mINFO[39m (18992): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 4,
+      "method": "POST",
+      "url": "/api/v1/auth/logout",
+      "query": {},
+      "params": {
+        "splat": [
+          "auth",
+          "logout"
+        ]
+      },
+      "headers": {
+        "host": "127.0.0.1:44291",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close",
+        "content-length": "0"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 55890
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "38",
+        "etag": "W/\"26-QmMKQ7Ehtu+p4nfPmYpM+SsKPqc\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:09:01] [32mINFO[39m (19004): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 1,
+      "method": "POST",
+      "url": "/api/v1/admin/imports/transactions",
+      "query": {},
+      "params": {
+        "splat": [
+          "admin",
+          "imports",
+          "transactions"
+        ]
+      },
+      "headers": {
+        "host": "127.0.0.1:33843",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close",
+        "content-length": "0"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 59870
+    }
+    [35mres[39m: {
+      "statusCode": 401,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "77",
+        "etag": "W/\"4d-GqJRHLPhgBF3yVCKySnU12ZXTG0\""
+      }
+    }
+    [35mresponseTime[39m: 6
+[08:09:01] [32mINFO[39m (19004): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 2,
+      "method": "POST",
+      "url": "/api/v1/admin/imports/transactions",
+      "query": {},
+      "params": {
+        "splat": [
+          "admin",
+          "imports",
+          "transactions"
+        ]
+      },
+      "headers": {
+        "cookie": "[Redacted]",
+        "host": "127.0.0.1:37483",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close",
+        "content-length": "0"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 50534
+    }
+    [35mres[39m: {
+      "statusCode": 401,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "98",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "77",
+        "etag": "W/\"4d-GqJRHLPhgBF3yVCKySnU12ZXTG0\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:09:01] [32mINFO[39m (19004): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 3,
+      "method": "POST",
+      "url": "/api/v1/admin/imports/transactions",
+      "query": {},
+      "params": {
+        "splat": [
+          "admin",
+          "imports",
+          "transactions"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:35685",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close",
+        "content-length": "0"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 37454
+    }
+    [35mres[39m: {
+      "statusCode": 403,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "97",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "92",
+        "etag": "W/\"5c-hVTz9V8xjPpYzwK+FeKJC0EFqyg\""
+      }
+    }
+    [35mresponseTime[39m: 2
+[08:09:01] [32mINFO[39m (19004): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 4,
+      "method": "POST",
+      "url": "/api/v1/admin/imports/transactions",
+      "query": {},
+      "params": {
+        "splat": [
+          "admin",
+          "imports",
+          "transactions"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:39347",
+        "accept-encoding": "gzip, deflate",
+        "content-type": "multipart/form-data; boundary=--------------------------21aa4c8bdc534d32620599a0",
+        "content-length": "358",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 40886
+    }
+    [35mres[39m: {
+      "statusCode": 201,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "96",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "337",
+        "etag": "W/\"151-eaEqUQ664L8BRWEMU0SKwzFKlAY\""
+      }
+    }
+    [35mresponseTime[39m: 5
+[08:09:01] [32mINFO[39m (19004): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 5,
+      "method": "GET",
+      "url": "/api/v1/admin/imports",
+      "query": {},
+      "params": {
+        "splat": [
+          "admin",
+          "imports"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:38227",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 46456
+    }
+    [35mres[39m: {
+      "statusCode": 403,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "92",
+        "etag": "W/\"5c-hVTz9V8xjPpYzwK+FeKJC0EFqyg\""
+      }
+    }
+    [35mresponseTime[39m: 2
+[08:09:01] [32mINFO[39m (19004): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 6,
+      "method": "GET",
+      "url": "/api/v1/admin/imports",
+      "query": {},
+      "params": {
+        "splat": [
+          "admin",
+          "imports"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:34135",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 47682
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "98",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "228",
+        "etag": "W/\"e4-Eo0399+0KxpFWmKl0Fe3J6Lrmfo\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:09:01] [32mINFO[39m (19004): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 7,
+      "method": "GET",
+      "url": "/api/v1/admin/imports/IMP-0001",
+      "query": {},
+      "params": {
+        "splat": [
+          "admin",
+          "imports",
+          "IMP-0001"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:41613",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 55784
+    }
+    [35mres[39m: {
+      "statusCode": 403,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "92",
+        "etag": "W/\"5c-hVTz9V8xjPpYzwK+FeKJC0EFqyg\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:09:01] [32mINFO[39m (19004): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 8,
+      "method": "GET",
+      "url": "/api/v1/admin/imports/IMP-0001",
+      "query": {},
+      "params": {
+        "splat": [
+          "admin",
+          "imports",
+          "IMP-0001"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:45489",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 53006
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "98",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "246",
+        "etag": "W/\"f6-iYJnAVEmUo/4cHlbkCJ0e0Xi6ng\""
+      }
+    }
+    [35mresponseTime[39m: 2
+[08:09:01] [32mINFO[39m (19004): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 9,
+      "method": "GET",
+      "url": "/api/v1/admin/imports/NONEXISTENT",
+      "query": {},
+      "params": {
+        "splat": [
+          "admin",
+          "imports",
+          "NONEXISTENT"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:35311",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 55062
+    }
+    [35mres[39m: {
+      "statusCode": 404,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "97",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "100",
+        "etag": "W/\"64-F714tT7qkNle7ha2L/UGGT8jvRM\""
+      }
+    }
+    [35mresponseTime[39m: 2
+[08:09:01] [32mINFO[39m (19004): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 10,
+      "method": "GET",
+      "url": "/api/v1/admin/data-quality",
+      "query": {},
+      "params": {
+        "splat": [
+          "admin",
+          "data-quality"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:45529",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 52758
+    }
+    [35mres[39m: {
+      "statusCode": 403,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "92",
+        "etag": "W/\"5c-hVTz9V8xjPpYzwK+FeKJC0EFqyg\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:09:01] [32mINFO[39m (19004): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 11,
+      "method": "GET",
+      "url": "/api/v1/admin/data-quality",
+      "query": {},
+      "params": {
+        "splat": [
+          "admin",
+          "data-quality"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:38897",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 38796
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "98",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "161",
+        "etag": "W/\"a1-QzXg4Tlko8H28RaDpscclrIaB4Q\""
+      }
+    }
+    [35mresponseTime[39m: 4
+[08:09:02] [32mINFO[39m (19016): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 1,
+      "method": "GET",
+      "url": "/",
+      "query": {},
+      "params": {},
+      "headers": {
+        "host": "127.0.0.1:36843",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 44934
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "text/html; charset=utf-8",
+        "content-length": "12",
+        "etag": "W/\"c-Lve95gjOVATpfV8EL5X4nxwjKHE\""
+      }
+    }
+    [35mresponseTime[39m: 4
+[08:09:02] [32mINFO[39m (19016): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 2,
+      "method": "GET",
+      "url": "/health",
+      "query": {},
+      "params": {
+        "splat": [
+          "health"
+        ]
+      },
+      "headers": {
+        "host": "127.0.0.1:46667",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 43994
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "54",
+        "etag": "W/\"36-L+ipNO8Ne2cluaQXRXcE6zqRa2A\""
+      }
+    }
+    [35mresponseTime[39m: 1
+[08:09:03] [32mINFO[39m (19028): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 1,
+      "method": "GET",
+      "url": "/api/v1/customers/C0001/transactions",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001",
+          "transactions"
+        ]
+      },
+      "headers": {
+        "host": "127.0.0.1:42281",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 34550
+    }
+    [35mres[39m: {
+      "statusCode": 401,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "77",
+        "etag": "W/\"4d-GqJRHLPhgBF3yVCKySnU12ZXTG0\""
+      }
+    }
+    [35mresponseTime[39m: 4
+[08:09:03] [32mINFO[39m (19028): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 2,
+      "method": "GET",
+      "url": "/api/v1/customers/C0001/transactions",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C0001",
+          "transactions"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:38967",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 33692
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "98",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "507",
+        "etag": "W/\"1fb-aKCdTL8hNuh16l1ZxdcAJSWEHmQ\""
+      }
+    }
+    [35mresponseTime[39m: 4
+[08:09:03] [32mINFO[39m (19028): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 3,
+      "method": "GET",
+      "url": "/api/v1/customers/C0001/transactions?transactionType=BUY&status=SETTLED&page=1&limit=10",
+      "query": {
+        "transactionType": "BUY",
+        "status": "SETTLED",
+        "page": "1",
+        "limit": "10"
+      },
+      "params": {
+        "splat": [
+          "customers",
+          "C0001",
+          "transactions"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:34419",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 46606
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "97",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "507",
+        "etag": "W/\"1fb-wLJ1zbCpqnGg00ZaEtiAwjH29Uo\""
+      }
+    }
+    [35mresponseTime[39m: 2
+[08:09:03] [32mINFO[39m (19028): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 4,
+      "method": "GET",
+      "url": "/api/v1/customers/C9999/transactions",
+      "query": {},
+      "params": {
+        "splat": [
+          "customers",
+          "C9999",
+          "transactions"
+        ]
+      },
+      "headers": {
+        "authorization": "[Redacted]",
+        "host": "127.0.0.1:45253",
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 54586
+    }
+    [35mres[39m: {
+      "statusCode": 404,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "96",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "90",
+        "etag": "W/\"5a-wUenIEdwmAC06bgvmDcCMYWBuqU\""
+      }
+    }
+    [35mresponseTime[39m: 1
+
+ Test Files  7 passed (7)
+      Tests  41 passed (41)
+   Start at  08:08:55
+   Duration  7.60s (transform 430ms, setup 0ms, import 5.99s, tests 863ms, environment 1ms)
+
+    PASS
+### STEP: build + start api  (08:09:03)
+{"status":"ok","timestamp":"2026-12-05T08:09:09.045Z"}    PASS
+### STEP: smoke  (08:09:09)
+{"status":"ok","timestamp":"2026-12-05T08:09:09.063Z"}    PASS
+### STEP: oracle fixture  (08:09:09)
+{
+ "as_of": "2026-06-30",
+ "portfolio": {
+  "total_mv": "3300",
+  "total_cost": "3100",
+  "total_pnl": "200",
+  "total_pnl_pct": "6.451612903225806451612903225806451612903",
+  "accounts": {
+   "A1": {
+    "mv": "2100",
+    "cost": "2000",
+    "pnl": "100"
+   },
+   "A2": {
+    "mv": "1200",
+    "cost": "1100",
+    "pnl": "100"
+   }
+  },
+  "allocation_pct": {
+   "Equity": "69.69696969696969696969696969696969696970",
+   "Debt": "27.27272727272727272727272727272727272727",
+   "Cash": "3.030303030303030303030303030303030303030"
+  }
+ },
+ "goals": {
+  "Education": {
+   "valid": true,
+   "funded_pct": "25.00",
+   "overdue": true
+  },
+  "Retirement": {
+   "valid": true,
+   "funded_pct": "75.00",
+   "overdue": false
+  },
+  "Emergency": {
+   "valid": true,
+   "funded_pct": "120.0",
+   "overdue": false
+  }
+ },
+ "goal_aggregate_ratio_of_sums_pct": "70.0",
+ "goal_mean_of_ratios_pct_WRONG_METHOD": "73.33333333333333333333333333333333333333",
+ "edge": {
+  "zero_aum_allocation": {
+   "total_mv": "0",
+   "total_cost": "0",
+   "total_pnl": "0",
+   "total_pnl_pct": "0",
+   "accounts": {},
+   "allocation_pct": {}
+  },
+  "duplicate_position_counted_once": "3300",
+  "invalid_target_zero": {
+   "valid": false
+  },
+  "invalid_target_negative": {
+   "valid": false
+  },
+  "negative_funded": {
+   "valid": false
+  },
+  "overdue_equal_date_unfunded": {
+   "valid": true,
+   "funded_pct": "10.0",
+   "overdue": false
+  },
+  "overdue_day_before_unfunded": {
+   "valid": true,
+   "funded_pct": "10.0",
+   "overdue": true
+  },
+  "overdue_day_before_fully_funded": {
+   "valid": true,
+   "funded_pct": "100",
+   "overdue": false
+  },
+  "high_precision_mv": "15.185185062185185047"
+ }
+}
+    PASS
+### STEP: sql assertions  (08:09:09)
+SQL-01,Holdings: one row per (account, instrument, snapshot) — duplicates removed,0
+SQL-02,Holdings reference existing account and instrument,0
+SQL-03,All holdings share one snapshot date and price date (consistent snapshot),0
+SQL-04,is_future flag equals (trade_date > snapshot reference date),0
+SQL-05,Transactions before account open are flagged,0
+SQL-06,Transactions on CLOSED accounts are flagged,0
+SQL-07,Cash-event sign convention: no negative amounts stored,0
+SQL-08,BUY/SELL amount = quantity x price (within INR 0.01),0
+SQL-09,Goals: target > 0 and funded >= 0,0
+SQL-10,Import batch counters equal import_rows outcome counts,0
+SQL-11,Every imported/future row in import_rows exists in transactions,0
+    PASS
+### STEP: api black-box (gate)  (08:09:09)
+
+ RUN  v4.1.12 /home/claude/work/repo/qa
+
+ ✓ api/auth.test.ts (16 tests | 2 skipped) 400ms
+ ✓ api/finance.test.ts (16 tests | 4 skipped) 63110ms
+ ✓ api/import.test.ts (18 tests | 10 skipped) 359ms
+ ✓ api/concurrency.test.ts (3 tests | 2 skipped) 210ms
+ ✓ api/goals.test.ts (25 tests | 2 skipped) 175ms
+ ✓ api/customers.test.ts (14 tests | 1 skipped) 172ms
+
+ Test Files  6 passed (6)
+      Tests  71 passed | 21 skipped (92)
+   Start at  08:10:10
+   Duration  65.20s (transform 113ms, setup 0ms, import 202ms, tests 64.43s, environment 0ms)
+
+JSON report written to /home/claude/work/repo/qa/reports/api-results.json
+JUNIT report written to /home/claude/work/repo/qa/reports/api-junit.xml
+    PASS
+CI RESULT: PASSED
+Terminated

@@ -1,0 +1,81 @@
+{
+ "as_of": "2026-06-30",
+ "portfolio": {
+  "total_mv": "3300",
+  "total_cost": "3100",
+  "total_pnl": "200",
+  "total_pnl_pct": "6.451612903225806451612903225806451612903",
+  "accounts": {
+   "A1": {
+    "mv": "2100",
+    "cost": "2000",
+    "pnl": "100"
+   },
+   "A2": {
+    "mv": "1200",
+    "cost": "1100",
+    "pnl": "100"
+   }
+  },
+  "allocation_pct": {
+   "Equity": "69.69696969696969696969696969696969696970",
+   "Debt": "27.27272727272727272727272727272727272727",
+   "Cash": "3.030303030303030303030303030303030303030"
+  }
+ },
+ "goals": {
+  "Education": {
+   "valid": true,
+   "funded_pct": "25.00",
+   "overdue": true
+  },
+  "Retirement": {
+   "valid": true,
+   "funded_pct": "75.00",
+   "overdue": false
+  },
+  "Emergency": {
+   "valid": true,
+   "funded_pct": "120.0",
+   "overdue": false
+  }
+ },
+ "goal_aggregate_ratio_of_sums_pct": "70.0",
+ "goal_mean_of_ratios_pct_WRONG_METHOD": "73.33333333333333333333333333333333333333",
+ "edge": {
+  "zero_aum_allocation": {
+   "total_mv": "0",
+   "total_cost": "0",
+   "total_pnl": "0",
+   "total_pnl_pct": "0",
+   "accounts": {},
+   "allocation_pct": {}
+  },
+  "duplicate_position_counted_once": "3300",
+  "invalid_target_zero": {
+   "valid": false
+  },
+  "invalid_target_negative": {
+   "valid": false
+  },
+  "negative_funded": {
+   "valid": false
+  },
+  "overdue_equal_date_unfunded": {
+   "valid": true,
+   "funded_pct": "10.0",
+   "overdue": false
+  },
+  "overdue_day_before_unfunded": {
+   "valid": true,
+   "funded_pct": "10.0",
+   "overdue": true
+  },
+  "overdue_day_before_fully_funded": {
+   "valid": true,
+   "funded_pct": "100",
+   "overdue": false
+  },
+  "high_precision_mv": "15.185185062185185047"
+ }
+}

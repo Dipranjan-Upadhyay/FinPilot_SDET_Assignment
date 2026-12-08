@@ -1,0 +1,52 @@
+# DEF-018 evidence - API Docker image cannot start (captured 2026-12-08T06:19:31Z)
+repo HEAD: d8f1639915cc5115ed85e52de2b9616d58f484db (apps/api unchanged since main@15fe014: NO)
+docker client 29.10.1 / engine 29.10.1 (linux)
+
+$ docker compose build api
+#31 DONE 0.0s
+#32 DONE 0.0s
+#33 DONE 0.2s
+#34 DONE 0.0s
+#35 naming to docker.io/library/finpilot-api:latest done
+#35 DONE 5.2s
+#36 DONE 0.0s
+ Image finpilot-api Built 
+
+$ docker run --rm --entrypoint sh finpilot-api -c "<inspect node_modules>"
+/app/node_modules entries: .modules.yaml .package-map.json .pnpm .pnpm-workspace-state-v1.json 
+/app/apps/api/node_modules: ls: cannot access '/app/apps/api/node_modules': No such file or directory
+reflect-metadata: ERR_MODULE_NOT_FOUND
+@nestjs/core: ERR_MODULE_NOT_FOUND
+
+$ docker run --rm finpilot-api   (no database reachable; entrypoint ignores migrate/seed failures, then starts node dist/main)
+Running database migrations...
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'drizzle-orm' imported from /app/apps/api/dist/database/migrate.js
+  code: 'ERR_MODULE_NOT_FOUND'
+Ensuring seed data is loaded...
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'bcrypt' imported from /app/apps/api/dist/database/seed.js
+  code: 'ERR_MODULE_NOT_FOUND'
+Starting NestJS API server on port 3001...
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'reflect-metadata' imported from /app/apps/api/dist/main.js
+  code: 'ERR_MODULE_NOT_FOUND'
+
+## Control: same build from a clean worktree of main@15fe014 (no QA commits, no 'qa' workspace entry)
+$ git worktree add <tmp> 15fe014 && docker build -f apps/api/Dockerfile -t finpilot-api:main-15fe014 .
+image: sha256:46124bb77a51bfa75c20e4ac9999dac9b7d9ace24f0cc627602d59c1f1231a37
+/app/apps/api/node_modules: ls: cannot access '/app/apps/api/node_modules': No such file or directory
+reflect-metadata: ERR_MODULE_NOT_FOUND
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'drizzle-orm' imported from /app/apps/api/dist/database/migrate.js
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'bcrypt' imported from /app/apps/api/dist/database/seed.js
+Starting NestJS API server on port 3001...
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'reflect-metadata' imported from /app/apps/api/dist/main.js
+
+## Conclusion
+Reproduces on main@15fe014: the defect is in the product's apps/api/Dockerfile, not in the QA changes.
+Cause: the runner stage copies only /app/node_modules from prod-deps. With pnpm's isolated linker that folder holds
+only the .pnpm store; each package's resolvable dependencies are symlinked in apps/api/node_modules (and
+packages/shared/node_modules), which are never copied. Every bare import in dist/ (reflect-metadata, @nestjs/core,
+drizzle-orm, bcrypt) fails. entrypoint.sh hides the first two failures (migrate.js || true, seed.js || true), so the
+container only dies at node dist/main and Compose restarts it forever (restart: unless-stopped).
+Impact: the README's recommended 'docker compose up' path and the QA 'docker compose --profile qa' path cannot start the API.

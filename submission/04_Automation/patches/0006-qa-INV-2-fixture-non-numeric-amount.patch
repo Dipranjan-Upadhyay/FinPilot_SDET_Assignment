@@ -1,0 +1,19 @@
+From 998e0a56bb7f187cc95537b1cc18e785b61e4e20 Mon Sep 17 00:00:00 2001
+From: Dipranjan Upadhyay <medipranjan@gmail.com>
+Date: Sat, 5 Dec 2026 08:23:36 +0000
+Subject: [PATCH 06/12] qa: INV-2 fixture (non-numeric amount)
+
+---
+ qa/fixtures/inv2_nan.csv | 3 +++
+ 1 file changed, 3 insertions(+)
+ create mode 100644 qa/fixtures/inv2_nan.csv
+
+diff --git a/qa/fixtures/inv2_nan.csv b/qa/fixtures/inv2_nan.csv
+new file mode 100644
+index 0000000..cd49089
+--- /dev/null
++++ b/qa/fixtures/inv2_nan.csv
+@@ -0,0 +1,3 @@
++transaction_id,account_id,instrument_id,transaction_type,trade_date,quantity,price,amount,status
++INV2NAN1,A00002,I0014,BUY,2026-08-03,2,100,abc,SETTLED
++INV2OK01,A00002,I0014,SELL,2026-08-04,1,200,200,SETTLED

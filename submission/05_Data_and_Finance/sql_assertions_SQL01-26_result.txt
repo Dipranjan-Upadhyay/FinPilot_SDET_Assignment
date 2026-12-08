@@ -1,0 +1,38 @@
+== SQL-01..11 (assertions.sql)
+   id   |                                description                                 | violations 
+--------+----------------------------------------------------------------------------+------------
+ SQL-01 | Holdings: one row per (account, instrument, snapshot) — duplicates removed |          0
+ SQL-02 | Holdings reference existing account and instrument                         |          0
+ SQL-03 | All holdings share one snapshot date and price date (consistent snapshot)  |          0
+ SQL-04 | is_future flag equals (trade_date > snapshot reference date)               |          0
+ SQL-05 | Transactions before account open are flagged                               |          0
+ SQL-06 | Transactions on CLOSED accounts are flagged                                |          0
+ SQL-07 | Cash-event sign convention: no negative amounts stored                     |          0
+ SQL-08 | BUY/SELL amount = quantity x price (within INR 0.01)                       |          0
+ SQL-09 | Goals: target > 0 and funded >= 0                                          |          0
+ SQL-10 | Import batch counters equal import_rows outcome counts                     |          0
+ SQL-11 | Every imported/future row in import_rows exists in transactions            |          0
+
+== SQL-12..26 (assertions_finance.sql, as_of=2026-09-18)
+fixture: seed CSVs in db/seed/data (unmodified) | goal as-of: 2026-09-18
+   id   |                                                                     description                                                                     | violations | result 
+--------+-----------------------------------------------------------------------------------------------------------------------------------------------------+------------+--------
+ SQL-12 | Positions: DB holdings equal accepted source rows (account, instrument, qty, avg cost, date)                                                        |          0 | PASS
+ SQL-13 | Customer AUM and cost basis: DB (unrounded) equal source CSV within INR 0.01, every customer                                                        |          0 | PASS
+ SQL-14 | [DEF-001] Customer AUM from v_portfolio_positions (sum of 2-dp rounded rows) within INR 0.01 of unrounded source AUM                                |         19 | FAIL
+ SQL-15 | Allocation: asset-class weights sum to 100 within 0.01 pp for every customer with AUM > 0; zero AUM gives no NaN/Infinity weight                    |          0 | PASS
+ SQL-16 | Risk: every customer has exactly one risk profile and it equals the latest-assessed source record                                                   |          0 | PASS
+ SQL-17 | Risk: no assessment dated after the data snapshot (2026-09-18) and no customer has more than one source record                                      |          0 | PASS
+ SQL-18 | Goals: every seeded goal is in the DB unchanged (target, funded, date, customer) and its state (funded %, overdue at :as_of) matches the brief rule |          0 | PASS
+ SQL-19 | Cash flow: v_monthly_net_flows equals an independent aggregation of settled, non-future BUY/SELL rows (same window), per customer-month             |          0 | PASS
+ SQL-20 | Ledger: every accepted source transaction is stored once with the same account, type, date, status and amount; nothing extra                        |          0 | PASS
+ SQL-21 | Rejected write: goal with target_amount 0 (isolated, rolled back)                                                                                   |          0 | PASS
+ SQL-22 | Rejected write: transaction with negative quantity (isolated, rolled back)                                                                          |          0 | PASS
+ SQL-23 | Rejected write: transaction with unknown type GIFT (isolated, rolled back)                                                                          |          0 | PASS
+ SQL-24 | Rejected write: transaction for an unknown account (isolated, rolled back)                                                                          |          0 | PASS
+ SQL-25 | [DEF-008] Rejected write: transaction amount NaN (isolated, rolled back)                                                                            |          1 | FAIL
+ SQL-26 | Rollback and audit: no probe row left behind, no ledger NaN, and every imported transaction has an import_rows audit record                         |          0 | PASS
+
+RESULT: FAIL - 2 check(s) with violations
+
+SQL RESULT: FAIL

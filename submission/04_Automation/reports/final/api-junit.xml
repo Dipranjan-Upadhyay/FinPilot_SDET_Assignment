@@ -1,0 +1,733 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="92" failures="21" errors="0" time="65.738267233">
+    <testsuite name="api/auth.test.ts" timestamp="2026-12-05T08:17:25.730Z" hostname="vm" tests="16" failures="2" errors="0" skipped="0" time="1.016347805">
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-01 valid viewer login returns JWT and role VIEWER" time="0.089461961">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-02 wrong password and unknown user give the same 401 (no user enumeration)" time="0.064774618">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-03 empty body is a 400 validation error" time="0.003594153">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-04 protected route without token is 401" time="0.002275575">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-05 tampered signature is 401" time="0.059268714">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-06 token signed with a different secret is 401" time="0.002007604">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-07 alg=none token is rejected" time="0.002171836">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-08 VIEWER is forbidden from /admin/imports (403)" time="0.00217568">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-08 VIEWER is forbidden from /admin/data-quality (403)" time="0.001958534">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-08 VIEWER is forbidden from /admin/imports/BATCH-INITIAL-SEED (403)" time="0.001665608">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-09 VIEWER cannot upload an import (403) and nothing is written" time="0.003122735">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-10 ADMIN can read data-quality summary" time="0.062176442">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-11 /auth/me returns the caller identity" time="0.001846552">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-12 [RISK-OBS] token keeps working after logout (stateless JWT, no revocation)" time="0.059024412">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-13 [DEF-009] liveness is served at GET /health as the developer brief specifies" time="0.008193275">
+            <failure message="expected 404 to be 200 // Object.is equality" type="AssertionError">
+AssertionError: expected 404 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 404
+
+ ❯ api/auth.test.ts:66:51
+            </failure>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-14 [DEF-015] login brute force is throttled after 10 failures (stricter login limit)" time="0.650161334">
+            <failure message="expected [ 401, 401, 401, 401, 401, 401, …(6) ] to include 429" type="AssertionError">
+AssertionError: expected [ 401, 401, 401, 401, 401, 401, …(6) ] to include 429
+ ❯ api/auth.test.ts:74:19
+            </failure>
+        </testcase>
+    </testsuite>
+    <testsuite name="api/concurrency.test.ts" timestamp="2026-12-05T08:17:25.734Z" hostname="vm" tests="3" failures="2" errors="0" skipped="0" time="0.449577303">
+        <testcase classname="api/concurrency.test.ts" name="Concurrency &gt; API-CON-01 [DEF-004] 10 parallel goal creates all succeed with unique ids" time="0.094124361">
+            <failure message="expected [ 201, 201, 201, 201, 201 ] to have a length of 10 but got 5" type="AssertionError">
+AssertionError: expected [ 201, 201, 201, 201, 201 ] to have a length of 10 but got 5
+
+- Expected
++ Received
+
+- 10
++ 5
+
+ ❯ api/concurrency.test.ts:15:44
+            </failure>
+        </testcase>
+        <testcase classname="api/concurrency.test.ts" name="Concurrency &gt; API-CON-02 [DEF-007] 5 rounds x 3 parallel imports all succeed with distinct batch ids" time="0.187341287">
+            <failure message="expected [ 500, 500, 500, 500, 500, 500 ] to deeply equal []" type="AssertionError">
+AssertionError: expected [ 500, 500, 500, 500, 500, 500 ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   500,
++   500,
++   500,
++   500,
++   500,
++   500,
++ ]
+
+ ❯ api/concurrency.test.ts:29:44
+            </failure>
+        </testcase>
+        <testcase classname="api/concurrency.test.ts" name="Concurrency &gt; API-CON-03 same transaction id in 2 parallel imports is persisted exactly once" time="0.017335242">
+        </testcase>
+    </testsuite>
+    <testsuite name="api/customers.test.ts" timestamp="2026-12-05T08:17:25.736Z" hostname="vm" tests="14" failures="1" errors="0" skipped="0" time="0.186204006">
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-01 default page returns 20 rows and total 120 (customers.csv row count)" time="0.010376104">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-02 walking every page yields 120 unique ids (no overlap/gap)" time="0.016279576">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-03 invalid pagination limit=0 is 400" time="0.003738178">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-03 invalid pagination limit=101 is 400" time="0.003387483">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-03 invalid pagination page=0 is 400" time="0.003051282">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-03 invalid pagination page=-1 is 400" time="0.002977924">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-03 invalid pagination limit=abc is 400" time="0.003783096">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-04 limit=100 boundary is accepted" time="0.007464427">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-05 search by C0047 finds the customer" time="0.007679576">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-05 search by aditi.iyer47@example.test finds the customer" time="0.007180614">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-06 search by city returns only that city" time="0.006848725">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-07 SQL-meta search string is treated as data (no rows, no 500)" time="0.004335682">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-08 unknown customer is 404 on profile, portfolio, goals, transactions" time="0.010135092">
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-09 [DEF-011] % and _ in search are literal, not wildcards" time="0.008512635">
+            <failure message="%: expected 120 to be +0 // Object.is equality" type="AssertionError">
+AssertionError: %: expected 120 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 120
+
+ ❯ api/customers.test.ts:55:36
+            </failure>
+        </testcase>
+    </testsuite>
+    <testsuite name="api/finance.test.ts" timestamp="2026-12-05T08:17:25.738Z" hostname="vm" tests="16" failures="4" errors="0" skipped="0" time="63.101903505">
+        <testcase classname="api/finance.test.ts" name="Standalone fixture (brief §10, as of 2026-06-30) &gt; FIN-FX-01 AUM 3300, cost 3100, P&amp;L 200 (6.4516%)" time="0.001013719">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Standalone fixture (brief §10, as of 2026-06-30) &gt; FIN-FX-02 allocation Equity 69.70 / Debt 27.27 / Cash 3.03 and sums to 100" time="0.000244468">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Standalone fixture (brief §10, as of 2026-06-30) &gt; FIN-FX-03 goals 25% overdue / 75% / 120% equal-date not overdue; aggregate 70% (ratio of sums)" time="0.00083571">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Standalone fixture (brief §10, as of 2026-06-30) &gt; FIN-FX-04 edge: zero AUM gives no NaN/Infinity; duplicates counted once; invalid targets rejected" time="0.00015722">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-01 [DEF-001] customer totalAum within INR 0.01 of unrounded oracle" time="0.006406897">
+            <failure message="expected [ { c: &apos;C0002&apos;, …(1) }, …(18) ] to deeply equal []" type="AssertionError">
+AssertionError: expected [ { c: &apos;C0002&apos;, …(1) }, …(18) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     &quot;c&quot;: &quot;C0002&quot;,
++     &quot;d&quot;: 0.012430000002495944,
++   },
++   {
++     &quot;c&quot;: &quot;C0020&quot;,
++     &quot;d&quot;: 0.010590000078082085,
++   },
++   {
++     &quot;c&quot;: &quot;C0021&quot;,
++     &quot;d&quot;: 0.010409999988041818,
++   },
++   {
++     &quot;c&quot;: &quot;C0025&quot;,
++     &quot;d&quot;: 0.010910000011790544,
++   },
++   {
++     &quot;c&quot;: &quot;C0026&quot;,
++     &quot;d&quot;: 0.01647000014781952,
++   },
++   {
++     &quot;c&quot;: &quot;C0043&quot;,
++     &quot;d&quot;: 0.012520000047516078,
++   },
++   {
++     &quot;c&quot;: &quot;C0048&quot;,
++     &quot;d&quot;: 0.015420000068843365,
++   },
++   {
++     &quot;c&quot;: &quot;C0051&quot;,
++     &quot;d&quot;: 0.014999999955762178,
++   },
++   {
++     &quot;c&quot;: &quot;C0057&quot;,
++     &quot;d&quot;: 0.014830000000074506,
++   },
++   {
++     &quot;c&quot;: &quot;C0062&quot;,
++     &quot;d&quot;: 0.010189999942667782,
++   },
++   {
++     &quot;c&quot;: &quot;C0072&quot;,
++     &quot;d&quot;: 0.01460000011138618,
++   },
++   {
++     &quot;c&quot;: &quot;C0082&quot;,
++     &quot;d&quot;: 0.010159999947063625,
++   },
++   {
++     &quot;c&quot;: &quot;C0091&quot;,
++     &quot;d&quot;: 0.020069999969564378,
++   },
++   {
++     &quot;c&quot;: &quot;C0093&quot;,
++     &quot;d&quot;: 0.014149999944493175,
++   },
++   {
++     &quot;c&quot;: &quot;C0096&quot;,
++     &quot;d&quot;: 0.022609999985434115,
++   },
++   {
++     &quot;c&quot;: &quot;C0097&quot;,
++     &quot;d&quot;: 0.014299999980721623,
++   },
++   {
++     &quot;c&quot;: &quot;C0100&quot;,
++     &quot;d&quot;: 0.01169000007212162,
++   },
++   {
++     &quot;c&quot;: &quot;C0116&quot;,
++     &quot;d&quot;: 0.011700000031851232,
++   },
++   {
++     &quot;c&quot;: &quot;C0119&quot;,
++     &quot;d&quot;: 0.012500000069849193,
++   },
++ ]
+
+ ❯ api/finance.test.ts:57:77
+            </failure>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-02 [DEF-001] customer totalCostBasis within INR 0.01" time="0.0010622">
+            <failure message="expected [ { c: &apos;C0024&apos;, …(1) }, …(17) ] to deeply equal []" type="AssertionError">
+AssertionError: expected [ { c: &apos;C0024&apos;, …(1) }, …(17) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     &quot;c&quot;: &quot;C0024&quot;,
++     &quot;d&quot;: 0.018129999982193112,
++   },
++   {
++     &quot;c&quot;: &quot;C0037&quot;,
++     &quot;d&quot;: 0.015320000005885959,
++   },
++   {
++     &quot;c&quot;: &quot;C0041&quot;,
++     &quot;d&quot;: 0.011020000092685223,
++   },
++   {
++     &quot;c&quot;: &quot;C0054&quot;,
++     &quot;d&quot;: 0.017730000079609454,
++   },
++   {
++     &quot;c&quot;: &quot;C0058&quot;,
++     &quot;d&quot;: 0.014680000022053719,
++   },
++   {
++     &quot;c&quot;: &quot;C0062&quot;,
++     &quot;d&quot;: 0.01344999996945262,
++   },
++   {
++     &quot;c&quot;: &quot;C0066&quot;,
++     &quot;d&quot;: 0.010609999997541308,
++   },
++   {
++     &quot;c&quot;: &quot;C0071&quot;,
++     &quot;d&quot;: 0.019580000021960586,
++   },
++   {
++     &quot;c&quot;: &quot;C0072&quot;,
++     &quot;d&quot;: 0.021209999918937683,
++   },
++   {
++     &quot;c&quot;: &quot;C0076&quot;,
++     &quot;d&quot;: 0.012430000002495944,
++   },
++   {
++     &quot;c&quot;: &quot;C0084&quot;,
++     &quot;d&quot;: 0.012279999995371327,
++   },
++   {
++     &quot;c&quot;: &quot;C0088&quot;,
++     &quot;d&quot;: 0.028709999984130263,
++   },
++   {
++     &quot;c&quot;: &quot;C0089&quot;,
++     &quot;d&quot;: 0.012899999972432852,
++   },
++   {
++     &quot;c&quot;: &quot;C0093&quot;,
++     &quot;d&quot;: 0.01329000003170222,
++   },
++   {
++     &quot;c&quot;: &quot;C0094&quot;,
++     &quot;d&quot;: 0.010939999992842786,
++   },
++   {
++     &quot;c&quot;: &quot;C0095&quot;,
++     &quot;d&quot;: 0.01041999994777143,
++   },
++   {
++     &quot;c&quot;: &quot;C0109&quot;,
++     &quot;d&quot;: 0.013679999974556267,
++   },
++   {
++     &quot;c&quot;: &quot;C0115&quot;,
++     &quot;d&quot;: 0.02413999999407679,
++   },
++ ]
+
+ ❯ api/finance.test.ts:60:85
+            </failure>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-03 [DEF-001] customer totalUnrealisedPnl within INR 0.01" time="0.001964176">
+            <failure message="expected [ { c: &apos;C0004&apos;, …(1) }, …(37) ] to deeply equal []" type="AssertionError">
+AssertionError: expected [ { c: &apos;C0004&apos;, …(1) }, …(37) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     &quot;c&quot;: &quot;C0004&quot;,
++     &quot;d&quot;: 0.010419999998703133,
++   },
++   {
++     &quot;c&quot;: &quot;C0010&quot;,
++     &quot;d&quot;: 0.014939999999114661,
++   },
++   {
++     &quot;c&quot;: &quot;C0015&quot;,
++     &quot;d&quot;: 0.018949999997857958,
++   },
++   {
++     &quot;c&quot;: &quot;C0017&quot;,
++     &quot;d&quot;: 0.014090000000578584,
++   },
++   {
++     &quot;c&quot;: &quot;C0024&quot;,
++     &quot;d&quot;: 0.013330000001587905,
++   },
++   {
++     &quot;c&quot;: &quot;C0025&quot;,
++     &quot;d&quot;: 0.014300000002549496,
++   },
++   {
++     &quot;c&quot;: &quot;C0026&quot;,
++     &quot;d&quot;: 0.014589999998861458,
++   },
++   {
++     &quot;c&quot;: &quot;C0027&quot;,
++     &quot;d&quot;: 0.017699999996693805,
++   },
++   {
++     &quot;c&quot;: &quot;C0028&quot;,
++     &quot;d&quot;: 0.014509999999972933,
++   },
++   {
++     &quot;c&quot;: &quot;C0033&quot;,
++     &quot;d&quot;: 0.010849999998754356,
++   },
++   {
++     &quot;c&quot;: &quot;C0043&quot;,
++     &quot;d&quot;: 0.014689999999973224,
++   },
++   {
++     &quot;c&quot;: &quot;C0044&quot;,
++     &quot;d&quot;: 0.01224000000001979,
++   },
++   {
++     &quot;c&quot;: &quot;C0051&quot;,
++     &quot;d&quot;: 0.013459999998303829,
++   },
++   {
++     &quot;c&quot;: &quot;C0052&quot;,
++     &quot;d&quot;: 0.015790000000379223,
++   },
++   {
++     &quot;c&quot;: &quot;C0054&quot;,
++     &quot;d&quot;: 0.01682000000073458,
++   },
++   {
++     &quot;c&quot;: &quot;C0055&quot;,
++     &quot;d&quot;: 0.01254999999946449,
++   },
++   {
++     &quot;c&quot;: &quot;C0057&quot;,
++     &quot;d&quot;: 0.019620000006398186,
++   },
++   {
++     &quot;c&quot;: &quot;C0058&quot;,
++     &quot;d&quot;: 0.01284999999916181,
++   },
++   {
++     &quot;c&quot;: &quot;C0066&quot;,
++     &quot;d&quot;: 0.010630000000674045,
++   },
++   {
++     &quot;c&quot;: &quot;C0071&quot;,
++     &quot;d&quot;: 0.01478000000497559,
++   },
++   {
++     &quot;c&quot;: &quot;C0072&quot;,
++     &quot;d&quot;: 0.03581000000031054,
++   },
++   {
++     &quot;c&quot;: &quot;C0075&quot;,
++     &quot;d&quot;: 0.015600000000631553,
++   },
++   {
++     &quot;c&quot;: &quot;C0076&quot;,
++     &quot;d&quot;: 0.010129999998753192,
++   },
++   {
++     &quot;c&quot;: &quot;C0081&quot;,
++     &quot;d&quot;: 0.014509999999063439,
++   },
++   {
++     &quot;c&quot;: &quot;C0082&quot;,
++     &quot;d&quot;: 0.014919999999619904,
++   },
++   {
++     &quot;c&quot;: &quot;C0088&quot;,
++     &quot;d&quot;: 0.034879999991972,
++   },
++   {
++     &quot;c&quot;: &quot;C0089&quot;,
++     &quot;d&quot;: 0.012230000000272412,
++   },
++   {
++     &quot;c&quot;: &quot;C0091&quot;,
++     &quot;d&quot;: 0.02164999999877182,
++   },
++   {
++     &quot;c&quot;: &quot;C0092&quot;,
++     &quot;d&quot;: 0.010150000000066939,
++   },
++   {
++     &quot;c&quot;: &quot;C0093&quot;,
++     &quot;d&quot;: 0.027439999999842257,
++   },
++   {
++     &quot;c&quot;: &quot;C0094&quot;,
++     &quot;d&quot;: 0.012779999999111169,
++   },
++   {
++     &quot;c&quot;: &quot;C0096&quot;,
++     &quot;d&quot;: 0.01587999999992462,
++   },
++   {
++     &quot;c&quot;: &quot;C0103&quot;,
++     &quot;d&quot;: 0.011199999999917054,
++   },
++   {
++     &quot;c&quot;: &quot;C0108&quot;,
++     &quot;d&quot;: 0.015349999997852137,
++   },
++   {
++     &quot;c&quot;: &quot;C0112&quot;,
++     &quot;d&quot;: 0.01479000000108499,
++   },
++   {
++     &quot;c&quot;: &quot;C0115&quot;,
++     &quot;d&quot;: 0.02669999998761341,
++   },
++   {
++     &quot;c&quot;: &quot;C0119&quot;,
++     &quot;d&quot;: 0.015890000002400484,
++   },
++   {
++     &quot;c&quot;: &quot;C0120&quot;,
++     &quot;d&quot;: 0.01467000000002372,
++   },
++ ]
+
+ ❯ api/finance.test.ts:63:88
+            </failure>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-04 every position: marketValue = qty x price, P&amp;L = MV - cost (INR 0.01)" time="0.000656653">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-05 allocation weights sum to 100 ± 0.05 pp for every nonzero portfolio" time="0.000847278">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-06 allocation class weights match oracle within 0.01 pp" time="0.00061947">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-07 zero-AUM customers: no NaN/Infinity anywhere, AUM = 0" time="0.000422726">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-08 goal fundedPct = funded/target*100 within 0.01 pp for all goals" time="0.0004004">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-09 goal isOverdue matches oracle rule at server as-of date" time="0.000245027">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Cash flow (settled BUY/SELL, future excluded) &gt; FIN-CF-01 monthly buy/sell match oracle inside the window the API applies (wall clock)" time="0.000279392">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Cash flow (settled BUY/SELL, future excluded) &gt; FIN-CF-02 [DEF-006] window is the 12 months up to the data snapshot (2025-10..2026-09), not wall clock" time="0.000597869">
+            <failure message="expected [ &apos;C0001/2025-10&apos;, …(11) ] to deeply equal []" type="AssertionError">
+AssertionError: expected [ &apos;C0001/2025-10&apos;, …(11) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   &quot;C0001/2025-10&quot;,
++   &quot;C0001/2025-11&quot;,
++   &quot;C0001/2025-12&quot;,
++   &quot;C0002/2025-10&quot;,
++   &quot;C0002/2025-12&quot;,
++   &quot;C0020/2025-10&quot;,
++   &quot;C0020/2025-11&quot;,
++   &quot;C0020/2025-12&quot;,
++   &quot;C0047/2025-12&quot;,
++   &quot;C0089/2025-10&quot;,
++   &quot;C0089/2025-11&quot;,
++   &quot;C0089/2025-12&quot;,
++ ]
+
+ ❯ api/finance.test.ts:147:21
+            </failure>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Cash flow (settled BUY/SELL, future excluded) &gt; FIN-CF-03 no month in the API response lies after the data snapshot month" time="0.000300721">
+        </testcase>
+    </testsuite>
+    <testsuite name="api/goals.test.ts" timestamp="2026-12-05T08:17:25.741Z" hostname="vm" tests="25" failures="2" errors="0" skipped="0" time="0.257283567">
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-01 valid goal is created (201) and readable in the list with funded% = 1.00" time="0.01970143">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-02 target date = today is accepted (boundary)" time="0.006044682">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-03 target date = yesterday is rejected with 4xx and a message" time="0.00531333">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-04 overfunded goal is valid (brief §10) and reports &gt; 100%" time="0.008135472">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 target 0 is a 400 validation error" time="0.003403395">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 target negative is a 400 validation error" time="0.002713444">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 funded negative is a 400 validation error" time="0.004855965">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 name 2 chars is a 400 validation error" time="0.003962595">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 name 61 chars is a 400 validation error" time="0.00399332">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 name whitespace only is a 400 validation error" time="0.006149673">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 bad type is a 400 validation error" time="0.005554935">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 bad priority is a 400 validation error" time="0.002402688">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 date wrong format is a 400 validation error" time="0.002495024">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-06 name of exactly 3 and 60 characters is accepted" time="0.009347917">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-07 [DEF-005] impossible calendar date 2030-02-30 is a 400, not a 500" time="0.011211423">
+            <failure message="expected 500 to be 400 // Object.is equality" type="AssertionError">
+AssertionError: expected 500 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 500
+
+ ❯ api/goals.test.ts:50:69
+            </failure>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-08 [DEF-005] target 0.001 (rounds to 0.00 in NUMERIC(18,2)) is a 400, not a 500" time="0.010732051">
+            <failure message="expected 500 to be 400 // Object.is equality" type="AssertionError">
+AssertionError: expected 500 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 500
+
+ ❯ api/goals.test.ts:53:64
+            </failure>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-09 target with 2 decimals keeps exact value (no float drift)" time="0.010792078">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-10 unknown customer is 404 and creates nothing" time="0.002523485">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-11 unknown fields / mass assignment of goalId are ignored or rejected" time="0.00411004">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal update &gt; API-GOAL-12 partial PATCH changes only the given field" time="0.006248953">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal update &gt; API-GOAL-13 PATCH to a past date is rejected" time="0.003736946">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal update &gt; API-GOAL-14 seeded goal with a past date can still be edited if date is unchanged" time="0.003107653">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal update &gt; API-GOAL-15 PATCH unknown goal is 404" time="0.002465487">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal update &gt; API-GOAL-17 [OBS] numeric string target is coerced to a number (documented, not a defect)" time="0.004613307">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal update &gt; API-GOAL-16 PATCH with invalid value is 400 and leaves data unchanged" time="0.005342874">
+        </testcase>
+    </testsuite>
+    <testsuite name="api/import.test.ts" timestamp="2026-12-05T08:17:25.746Z" hostname="vm" tests="18" failures="10" errors="0" skipped="0" time="0.726951047">
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-01 clean file: counts reconcile and rows are persisted" time="0.082121212">
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-02 duplicate inside the file and vs existing DB rows are reported as duplicate" time="0.016279004">
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-03 unknown instrument and unknown account are rejected row-by-row" time="0.01316987">
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-04 future-dated row is imported but flagged" time="0.047967717">
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-05 negative FEE amount is normalised (documented rule) and stored non-negative" time="0.050115641">
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-06 [DEF-003] negative quantity is rejected per row with a reason (no 500)" time="0.0173238">
+            <failure message="expected 500 to be 201 // Object.is equality" type="AssertionError">
+AssertionError: expected 500 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 500
+
+ ❯ api/import.test.ts:55:22
+            </failure>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-06 [DEF-003] unknown transaction_type is rejected per row with a reason (no 500)" time="0.032657109">
+            <failure message="expected 500 to be 201 // Object.is equality" type="AssertionError">
+AssertionError: expected 500 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 500
+
+ ❯ api/import.test.ts:55:22
+            </failure>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-06 [DEF-003] unknown status is rejected per row with a reason (no 500)" time="0.039526928">
+            <failure message="expected 500 to be 201 // Object.is equality" type="AssertionError">
+AssertionError: expected 500 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 500
+
+ ❯ api/import.test.ts:55:22
+            </failure>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-06 [DEF-003] impossible date is rejected per row with a reason (no 500)" time="0.016638179">
+            <failure message="expected 500 to be 201 // Object.is equality" type="AssertionError">
+AssertionError: expected 500 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 500
+
+ ❯ api/import.test.ts:55:22
+            </failure>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-06 [DEF-003] negative price is rejected per row with a reason (no 500)" time="0.013971298">
+            <failure message="expected 500 to be 201 // Object.is equality" type="AssertionError">
+AssertionError: expected 500 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 500
+
+ ❯ api/import.test.ts:55:22
+            </failure>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-13 [DEF-008] non-numeric amount is rejected and never stored as NaN" time="0.016637164">
+            <failure message="expected +0 to be 1 // Object.is equality" type="AssertionError">
+AssertionError: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ api/import.test.ts:61:29
+            </failure>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-14 [DEF-008] no NaN amounts exist anywhere in the ledger" time="0.037371135">
+            <failure message="expected &apos;1&apos; to be &apos;0&apos; // Object.is equality" type="AssertionError">
+AssertionError: expected &apos;1&apos; to be &apos;0&apos; // Object.is equality
+
+Expected: &quot;0&quot;
+Received: &quot;1&quot;
+
+ ❯ api/import.test.ts:65:112
+            </failure>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-07 [DEF-002] import is atomic: a failing file leaves no transactions without audit rows" time="0.152007731">
+            <failure message="expected &apos;200&apos; to be &apos;0&apos; // Object.is equality" type="AssertionError">
+AssertionError: expected &apos;200&apos; to be &apos;0&apos; // Object.is equality
+
+Expected: &quot;0&quot;
+Received: &quot;200&quot;
+
+ ❯ api/import.test.ts:73:20
+            </failure>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-08 [DEF-002] a failed import is not recorded as COMPLETED" time="0.054010952">
+            <failure message="expected &apos;COMPLETED:0:0&apos; not to be &apos;COMPLETED:0:0&apos; // Object.is equality" type="AssertionError">
+AssertionError: expected &apos;COMPLETED:0:0&apos; not to be &apos;COMPLETED:0:0&apos; // Object.is equality
+ ❯ api/import.test.ts:80:20
+            </failure>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-09 non-CSV / empty / header-only files are 400" time="0.00624029">
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-10 [DEF-010] missing required column is a 400 with a clear message" time="0.013085658">
+            <failure message="expected 500 to be 400 // Object.is equality" type="AssertionError">
+AssertionError: expected 500 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 500
+
+ ❯ api/import.test.ts:88:22
+            </failure>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-11 rejected rows are retrievable and exportable as CSV for the batch" time="0.021990692">
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-12 import history lists the new batch" time="0.002805208">
+        </testcase>
+    </testsuite>
+</testsuites>

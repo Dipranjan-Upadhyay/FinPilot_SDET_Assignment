@@ -1,0 +1,625 @@
+{
+ "as_of": "2026-12-05",
+ "customers": 120,
+ "comparisons": 1001,
+ "discrepancies": [
+  {
+   "customer": "C0001",
+   "metric": "totalUnrealisedPnlPct",
+   "oracle": "0",
+   "api": null
+  },
+  {
+   "customer": "C0002",
+   "metric": "totalAum",
+   "oracle": "263088.47757",
+   "api": 263088.49
+  },
+  {
+   "customer": "C0002",
+   "metric": "acct A00002 MV",
+   "oracle": "263088.47757",
+   "api": 263088.49
+  },
+  {
+   "customer": "C0004",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-23789.35958",
+   "api": -23789.37
+  },
+  {
+   "customer": "C0009",
+   "metric": "totalUnrealisedPnlPct",
+   "oracle": "0",
+   "api": null
+  },
+  {
+   "customer": "C0010",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-12528.69506",
+   "api": -12528.71
+  },
+  {
+   "customer": "C0014",
+   "metric": "acct A00018 MV",
+   "oracle": "165961.86037",
+   "api": 165961.85
+  },
+  {
+   "customer": "C0015",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-43736.15105",
+   "api": -43736.17
+  },
+  {
+   "customer": "C0017",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "17071.84591",
+   "api": 17071.86
+  },
+  {
+   "customer": "C0019",
+   "metric": "totalUnrealisedPnlPct",
+   "oracle": "0",
+   "api": null
+  },
+  {
+   "customer": "C0020",
+   "metric": "totalAum",
+   "oracle": "1081765.23059",
+   "api": 1081765.22
+  },
+  {
+   "customer": "C0020",
+   "metric": "acct A00027 MV",
+   "oracle": "482685.13230",
+   "api": 482685.12
+  },
+  {
+   "customer": "C0020",
+   "metric": "acct A00026 MV",
+   "oracle": "408068.88013",
+   "api": 408068.87
+  },
+  {
+   "customer": "C0020",
+   "metric": "acct A00025 MV",
+   "oracle": "191011.21816",
+   "api": 191011.23
+  },
+  {
+   "customer": "C0021",
+   "metric": "totalAum",
+   "oracle": "496424.16959",
+   "api": 496424.18
+  },
+  {
+   "customer": "C0021",
+   "metric": "acct A00028 MV",
+   "oracle": "496424.16959",
+   "api": 496424.18
+  },
+  {
+   "customer": "C0024",
+   "metric": "totalCostBasis",
+   "oracle": "476580.84187",
+   "api": 476580.86
+  },
+  {
+   "customer": "C0024",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-63015.96667",
+   "api": -63015.98
+  },
+  {
+   "customer": "C0025",
+   "metric": "totalAum",
+   "oracle": "353511.59091",
+   "api": 353511.58
+  },
+  {
+   "customer": "C0025",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-41165.02570",
+   "api": -41165.04
+  },
+  {
+   "customer": "C0025",
+   "metric": "acct A00033 MV",
+   "oracle": "353511.59091",
+   "api": 353511.58
+  },
+  {
+   "customer": "C0026",
+   "metric": "totalAum",
+   "oracle": "1953574.59353",
+   "api": 1953574.61
+  },
+  {
+   "customer": "C0026",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-10786.37459",
+   "api": -10786.36
+  },
+  {
+   "customer": "C0026",
+   "metric": "acct A00034 MV",
+   "oracle": "1245566.62674",
+   "api": 1245566.64
+  },
+  {
+   "customer": "C0027",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "84567.70230",
+   "api": 84567.72
+  },
+  {
+   "customer": "C0028",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-4483.08451",
+   "api": -4483.07
+  },
+  {
+   "customer": "C0033",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-36764.11085",
+   "api": -36764.1
+  },
+  {
+   "customer": "C0037",
+   "metric": "totalCostBasis",
+   "oracle": "1197739.53468",
+   "api": 1197739.55
+  },
+  {
+   "customer": "C0037",
+   "metric": "acct A00051 MV",
+   "oracle": "904532.01666",
+   "api": 904532.03
+  },
+  {
+   "customer": "C0040",
+   "metric": "totalUnrealisedPnlPct",
+   "oracle": "0",
+   "api": null
+  },
+  {
+   "customer": "C0041",
+   "metric": "totalCostBasis",
+   "oracle": "792866.53898",
+   "api": 792866.55
+  },
+  {
+   "customer": "C0043",
+   "metric": "totalAum",
+   "oracle": "286593.57748",
+   "api": 286593.59
+  },
+  {
+   "customer": "C0043",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "14761.02531",
+   "api": 14761.04
+  },
+  {
+   "customer": "C0044",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "10727.92776",
+   "api": 10727.94
+  },
+  {
+   "customer": "C0047",
+   "metric": "totalUnrealisedPnlPct",
+   "oracle": "0",
+   "api": null
+  },
+  {
+   "customer": "C0048",
+   "metric": "totalAum",
+   "oracle": "689445.39458",
+   "api": 689445.41
+  },
+  {
+   "customer": "C0049",
+   "metric": "acct A00066 MV",
+   "oracle": "253480.89085",
+   "api": 253480.88
+  },
+  {
+   "customer": "C0049",
+   "metric": "acct A00067 MV",
+   "oracle": "318178.60820",
+   "api": 318178.62
+  },
+  {
+   "customer": "C0051",
+   "metric": "totalAum",
+   "oracle": "413691.66500",
+   "api": 413691.65
+  },
+  {
+   "customer": "C0051",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "18992.12346",
+   "api": 18992.11
+  },
+  {
+   "customer": "C0052",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "3353.23579",
+   "api": 3353.22
+  },
+  {
+   "customer": "C0054",
+   "metric": "totalCostBasis",
+   "oracle": "934798.20773",
+   "api": 934798.19
+  },
+  {
+   "customer": "C0054",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-30345.11682",
+   "api": -30345.1
+  },
+  {
+   "customer": "C0055",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-21738.34255",
+   "api": -21738.33
+  },
+  {
+   "customer": "C0057",
+   "metric": "totalAum",
+   "oracle": "895130.91517",
+   "api": 895130.93
+  },
+  {
+   "customer": "C0057",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "88608.89038",
+   "api": 88608.91
+  },
+  {
+   "customer": "C0057",
+   "metric": "acct A00079 MV",
+   "oracle": "895130.91517",
+   "api": 895130.93
+  },
+  {
+   "customer": "C0058",
+   "metric": "totalCostBasis",
+   "oracle": "324451.67468",
+   "api": 324451.66
+  },
+  {
+   "customer": "C0058",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "21322.24715",
+   "api": 21322.26
+  },
+  {
+   "customer": "C0062",
+   "metric": "totalAum",
+   "oracle": "592450.04019",
+   "api": 592450.03
+  },
+  {
+   "customer": "C0062",
+   "metric": "totalCostBasis",
+   "oracle": "666889.82345",
+   "api": 666889.81
+  },
+  {
+   "customer": "C0062",
+   "metric": "acct A00085 MV",
+   "oracle": "592450.04019",
+   "api": 592450.03
+  },
+  {
+   "customer": "C0066",
+   "metric": "totalCostBasis",
+   "oracle": "495726.52939",
+   "api": 495726.54
+  },
+  {
+   "customer": "C0066",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "27179.37063",
+   "api": 27179.36
+  },
+  {
+   "customer": "C0068",
+   "metric": "totalUnrealisedPnlPct",
+   "oracle": "0",
+   "api": null
+  },
+  {
+   "customer": "C0071",
+   "metric": "totalCostBasis",
+   "oracle": "386485.87958",
+   "api": 386485.86
+  },
+  {
+   "customer": "C0071",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "55797.39522",
+   "api": 55797.41
+  },
+  {
+   "customer": "C0072",
+   "metric": "totalAum",
+   "oracle": "1407305.74460",
+   "api": 1407305.73
+  },
+  {
+   "customer": "C0072",
+   "metric": "totalCostBasis",
+   "oracle": "1412431.70879",
+   "api": 1412431.73
+  },
+  {
+   "customer": "C0072",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-5125.96419",
+   "api": -5126
+  },
+  {
+   "customer": "C0072",
+   "metric": "acct A00098 MV",
+   "oracle": "744652.74637",
+   "api": 744652.73
+  },
+  {
+   "customer": "C0075",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-15451.33560",
+   "api": -15451.32
+  },
+  {
+   "customer": "C0076",
+   "metric": "totalCostBasis",
+   "oracle": "290000.90757",
+   "api": 290000.92
+  },
+  {
+   "customer": "C0076",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-28606.80987",
+   "api": -28606.82
+  },
+  {
+   "customer": "C0081",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "12090.70549",
+   "api": 12090.72
+  },
+  {
+   "customer": "C0082",
+   "metric": "totalAum",
+   "oracle": "591133.02016",
+   "api": 591133.01
+  },
+  {
+   "customer": "C0082",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "12629.66492",
+   "api": 12629.65
+  },
+  {
+   "customer": "C0084",
+   "metric": "totalCostBasis",
+   "oracle": "226704.01228",
+   "api": 226704
+  },
+  {
+   "customer": "C0088",
+   "metric": "totalCostBasis",
+   "oracle": "928795.08871",
+   "api": 928795.06
+  },
+  {
+   "customer": "C0088",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-104103.97488",
+   "api": -104103.94
+  },
+  {
+   "customer": "C0088",
+   "metric": "acct A00119 MV",
+   "oracle": "806505.23564",
+   "api": 806505.25
+  },
+  {
+   "customer": "C0089",
+   "metric": "totalCostBasis",
+   "oracle": "573660.46710",
+   "api": 573660.48
+  },
+  {
+   "customer": "C0089",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "18467.49223",
+   "api": 18467.48
+  },
+  {
+   "customer": "C0091",
+   "metric": "totalAum",
+   "oracle": "709495.59993",
+   "api": 709495.62
+  },
+  {
+   "customer": "C0091",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-18977.76165",
+   "api": -18977.74
+  },
+  {
+   "customer": "C0091",
+   "metric": "acct A00126 MV",
+   "oracle": "583590.04952",
+   "api": 583590.07
+  },
+  {
+   "customer": "C0092",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-4445.45015",
+   "api": -4445.44
+  },
+  {
+   "customer": "C0093",
+   "metric": "totalAum",
+   "oracle": "748732.02415",
+   "api": 748732.01
+  },
+  {
+   "customer": "C0093",
+   "metric": "totalCostBasis",
+   "oracle": "734023.96671",
+   "api": 734023.98
+  },
+  {
+   "customer": "C0093",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "14708.05744",
+   "api": 14708.03
+  },
+  {
+   "customer": "C0093",
+   "metric": "acct A00128 MV",
+   "oracle": "573706.75017",
+   "api": 573706.74
+  },
+  {
+   "customer": "C0094",
+   "metric": "totalCostBasis",
+   "oracle": "111115.32906",
+   "api": 111115.34
+  },
+  {
+   "customer": "C0094",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "15554.20278",
+   "api": 15554.19
+  },
+  {
+   "customer": "C0095",
+   "metric": "totalCostBasis",
+   "oracle": "525860.14042",
+   "api": 525860.13
+  },
+  {
+   "customer": "C0096",
+   "metric": "totalAum",
+   "oracle": "854715.04261",
+   "api": 854715.02
+  },
+  {
+   "customer": "C0096",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-3864.39412",
+   "api": -3864.41
+  },
+  {
+   "customer": "C0096",
+   "metric": "acct A00134 MV",
+   "oracle": "236480.66925",
+   "api": 236480.65
+  },
+  {
+   "customer": "C0097",
+   "metric": "totalAum",
+   "oracle": "145286.65430",
+   "api": 145286.64
+  },
+  {
+   "customer": "C0097",
+   "metric": "acct A00135 MV",
+   "oracle": "145286.65430",
+   "api": 145286.64
+  },
+  {
+   "customer": "C0100",
+   "metric": "totalAum",
+   "oracle": "1853671.76169",
+   "api": 1853671.75
+  },
+  {
+   "customer": "C0100",
+   "metric": "acct A00139 MV",
+   "oracle": "272202.55228",
+   "api": 272202.54
+  },
+  {
+   "customer": "C0103",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "6812.22880",
+   "api": 6812.24
+  },
+  {
+   "customer": "C0108",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "25923.30535",
+   "api": 25923.29
+  },
+  {
+   "customer": "C0109",
+   "metric": "totalCostBasis",
+   "oracle": "958250.24368",
+   "api": 958250.23
+  },
+  {
+   "customer": "C0110",
+   "metric": "totalUnrealisedPnlPct",
+   "oracle": "0",
+   "api": null
+  },
+  {
+   "customer": "C0112",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "-121487.24521",
+   "api": -121487.26
+  },
+  {
+   "customer": "C0115",
+   "metric": "totalCostBasis",
+   "oracle": "759702.97586",
+   "api": 759703
+  },
+  {
+   "customer": "C0115",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "140956.52670",
+   "api": 140956.5
+  },
+  {
+   "customer": "C0116",
+   "metric": "totalAum",
+   "oracle": "640610.37170",
+   "api": 640610.36
+  },
+  {
+   "customer": "C0119",
+   "metric": "totalAum",
+   "oracle": "745724.86250",
+   "api": 745724.85
+  },
+  {
+   "customer": "C0119",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "39536.32589",
+   "api": 39536.31
+  },
+  {
+   "customer": "C0119",
+   "metric": "acct A00166 MV",
+   "oracle": "745724.86250",
+   "api": 745724.85
+  },
+  {
+   "customer": "C0120",
+   "metric": "totalUnrealisedPnl",
+   "oracle": "3202.65533",
+   "api": 3202.67
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+diff --git a/apps/api/src/database/anomaly-rules.ts b/apps/api/src/database/anomaly-rules.ts
+index 189c3b2..dce73eb 100644
+--- a/apps/api/src/database/anomaly-rules.ts
++++ b/apps/api/src/database/anomaly-rules.ts
+@@ -97,7 +97,7 @@ export function reconcileTransactionRow(
+   // 7. Closed account execution anomaly flag
+   const onClosedFlag = account.status === 'CLOSED';
+ 
+-  seenTxIds.add(raw.transaction_id);
++  // MUTANT M3: seenTxIds.add(raw.transaction_id);
+ 
+   return {
+     accepted: true,

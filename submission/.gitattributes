@@ -1,0 +1,2 @@
+# Store the submission package byte-for-byte so MANIFEST_SHA256.txt verifies on any checkout.
+* -text

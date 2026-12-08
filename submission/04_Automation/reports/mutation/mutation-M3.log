@@ -1,0 +1,30 @@
+== M3 mutated (apps/api/src/database/anomaly-rules.ts)
+Terminated
+  mutated unit run 54 failed 11
+     x UNIT-IMP-08 second occurrence of an id in the same file is a duplicate (seen-set is update
+     x UNIT-IMP-12 [DEF] non-numeric amount (DEF-008) is rejected with an error code
+     x UNIT-IMP-12 [DEF] negative quantity (DEF-003) is rejected with an error code
+     x UNIT-IMP-12 [DEF] negative price (DEF-003) is rejected with an error code
+     x UNIT-IMP-12 [DEF] unknown transaction_type (DEF-003) is rejected with an error code
+     x UNIT-IMP-12 [DEF] unknown status (DEF-003) is rejected with an error code
+     x UNIT-IMP-12 [DEF] impossible calendar date (DEF-003) is rejected with an error code
+     x UNIT-IMP-12 [DEF] non-ISO date (DEF-003) is rejected with an error code
+     x UNIT-IMP-12 [DEF] empty transaction id (DEF-003) is rejected with an error code
+     x UNIT-IMP-13 [DEF-008] accepted amount is never the string "NaN"
+     x accepts and normalizes a standard settled BUY transaction
+  mutated api run 0 failed 0
+== M3 reverted
+  reverted unit run 54 failed 9
+     x UNIT-IMP-12 [DEF] non-numeric amount (DEF-008) is rejected with an error code
+     x UNIT-IMP-12 [DEF] negative quantity (DEF-003) is rejected with an error code
+     x UNIT-IMP-12 [DEF] negative price (DEF-003) is rejected with an error code
+     x UNIT-IMP-12 [DEF] unknown transaction_type (DEF-003) is rejected with an error code
+     x UNIT-IMP-12 [DEF] unknown status (DEF-003) is rejected with an error code
+     x UNIT-IMP-12 [DEF] impossible calendar date (DEF-003) is rejected with an error code
+     x UNIT-IMP-12 [DEF] non-ISO date (DEF-003) is rejected with an error code
+     x UNIT-IMP-12 [DEF] empty transaction id (DEF-003) is rejected with an error code
+     x UNIT-IMP-13 [DEF-008] accepted amount is never the string "NaN"
+  reverted api run 3 failed 0
+ [DEF-008] accepted amount is never the string "NaN"
+  reverted api run 3 failed 0
+Terminated

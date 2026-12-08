@@ -1,0 +1,32 @@
+# DEF-022 probe - 2026-12-08T06:29:56Z - QA HEAD 07b4c91; apps/api unchanged from main@15fe014
+# viewer token; customer C0020; pageSize=1
+$ GET /customers/C0020/transactions?startDate=2026-02-30
+{"statusCode":500,"message":"Internal server error"}
+HTTP 500
+$ GET /customers/C0020/transactions?endDate=2026-13-01
+{"statusCode":500,"message":"Internal server error"}
+HTTP 500
+$ GET /customers/C0020/transactions?startDate=abc
+{"statusCode":500,"message":"Internal server error"}
+HTTP 500
+$ GET /customers/C0020/transactions?dateFrom=2026-02-30
+{"statusCode":500,"message":"Internal server error"}
+HTTP 500
+$ GET /customers/C0020/transactions?dateTo=xyz
+{"statusCode":500,"message":"Internal server error"}
+HTTP 500
+$ GET /customers/C0020/transactions?startDate=2026-01-01 (control)
+{"data":[{"id":"T0000694","transactionId":"T0000694","accountId":"A00027","accountType":"RETIREMENT","instrumentId":"I0067","instrumentName":"FinPilot Bond 7","
+HTTP 200
+
+## API server log lines written by these requests (PostgreSQL errors)
+[11:59:57] ERROR (35128): date/time field value out of range: "2026-02-30"
+      "code": "22008",
+[11:59:57] ERROR (35128): date/time field value out of range: "2026-13-01"
+      "code": "22008",
+[11:59:57] ERROR (35128): invalid input syntax for type date: "abc"
+      "code": "22007",
+[11:59:57] ERROR (35128): date/time field value out of range: "2026-02-30"
+      "code": "22008",
+[11:59:57] ERROR (35128): invalid input syntax for type date: "xyz"
+      "code": "22007",

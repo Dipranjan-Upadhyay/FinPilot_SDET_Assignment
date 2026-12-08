@@ -1,0 +1,29 @@
+goal targetDate = server today                         201 {"id":"G00183","goalId":"G00183","customerId":"C0003","name":"Today goal","goalName":"Today goal","type":"TRAVEL","goalType":"TRAVEL","priority":"LOW","targetAm
+goal targetDate = yesterday                            422 {"message":"Target date must be today or in the future.","error":"Unprocessable Entity","statusCode":422}
+goal overfunded (valid per brief)                      201 {"id":"G00184","goalId":"G00184","customerId":"C0003","name":"Over goal","goalName":"Over goal","type":"TRAVEL","goalType":"TRAVEL","priority":"LOW","targetAmou
+goal target 0                                          400 {"message":["targetAmount must be a positive number"],"error":"Bad Request","statusCode":400}
+goal funded -1                                         400 {"message":["currentAmount must not be less than 0"],"error":"Bad Request","statusCode":400}
+goal name 2 chars                                      400 {"message":"Goal name must be between 3 and 60 characters.","error":"Bad Request","statusCode":400}
+goal name 61 chars                                     400 {"message":"Goal name must be between 3 and 60 characters.","error":"Bad Request","statusCode":400}
+goal invalid date 2030-02-30                           500 {"statusCode":500,"message":"Internal server error"}
+goal target 0.001 (precision)                          500 {"statusCode":500,"message":"Internal server error"}
+goal for unknown customer C9999                        404 {"message":"Customer with ID C9999 not found","error":"Not Found","statusCode":404}
+PATCH unknown goal                                     404 {"message":"Goal with ID G99999 not found","error":"Not Found","statusCode":404}
+PATCH funded > target on existing                      200 {"id":"G00001","goalId":"G00001","customerId":"C0001","name":"Family Education","goalName":"Family Education","type":"WEALTH_CREATION","goalType":"WEALTH_CREATI
+no token -> customers                                  401 {"message":"Authentication required","error":"Unauthorized","statusCode":401}
+tampered token                                         401 {"message":"Invalid or expired authentication session","error":"Unauthorized","statusCode":401}
+viewer -> admin imports                                403 {"message":"Access denied: requires ADMIN privileges.","error":"Forbidden","statusCode":403}
+viewer -> data-quality                                 403 {"message":"Access denied: requires ADMIN privileges.","error":"Forbidden","statusCode":403}
+admin -> data-quality                                  200 {"generatedAt":"2026-12-05T06:51:15.351Z","items":[{"anomaly":"future_dated","count":1,"description":"Transactions with trade dates after snapshot reference dat
+customer C9999                                         404 {"message":"Customer with ID 'C9999' was not found.","error":"Not Found","statusCode":404}
+portfolio C9999                                        404 {"message":"Customer with ID 'C9999' was not found.","error":"Not Found","statusCode":404}
+customers limit=0                                      400 {"message":["limit must not be less than 1"],"error":"Bad Request","statusCode":400}
+customers limit=100000                                 400 {"message":["limit must not be greater than 100"],"error":"Bad Request","statusCode":400}
+customers page=-1                                      400 {"message":["page must not be less than 1"],"error":"Bad Request","statusCode":400}
+search sql-ish                                         200 {"data":[],"meta":{"page":1,"limit":20,"total":0,"totalPages":1}}
+search by city Mumbai                                  200 {"data":[{"id":"C0047","name":"Aditi Iyer","email":"aditi.iyer47@example.test","phone":"+919074851694","city":"Mumbai","state":"MH","segment":"Mass","kycStatus"
+login wrong password                                   401 {"message":"Invalid email or password.","error":"Unauthorized","statusCode":401}
+login unknown user                                     401 {"message":"Invalid email or password.","error":"Unauthorized","statusCode":401}
+login empty body                                       400 {"message":["email should not be empty","A valid email address is required.","Password is required.","password should not be empty","password must be a string"]
+logout then reuse token                                200 {"message":"Logged out successfully."}
+  ...reuse token after logout                          200 {"user":{"id":"1","email":"viewer@finpilot.test","name":"Demo Viewer","role":"VIEWER"}}

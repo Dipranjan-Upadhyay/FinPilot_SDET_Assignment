@@ -1,0 +1,25 @@
+        "accept-encoding": "gzip, deflate",
+        "connection": "close"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 33878
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "54",
+        "etag": "W/\"36-EaxShOyhUCak9C8x9G9sfBWBZXw\""
+      }
+    }
+    [35mresponseTime[39m: 1
+
+ Test Files  7 passed (7)
+      Tests  41 passed (41)
+   Start at  06:51:38
+   Duration  8.00s (transform 474ms, setup 0ms, import 6.36s, tests 911ms, environment 1ms)
+

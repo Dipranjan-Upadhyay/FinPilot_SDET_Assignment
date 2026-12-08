@@ -1,0 +1,743 @@
+
+ RUN  v4.1.12 <repo>/qa
+
+ ❯ api/finance.test.ts (16 tests | 4 failed) 62993ms
+     ✓ FIN-FX-01 AUM 3300, cost 3100, P&L 200 (6.4516%) 1ms
+     ✓ FIN-FX-02 allocation Equity 69.70 / Debt 27.27 / Cash 3.03 and sums to 100 0ms
+     ✓ FIN-FX-03 goals 25% overdue / 75% / 120% equal-date not overdue; aggregate 70% (ratio of sums) 1ms
+     ✓ FIN-FX-04 edge: zero AUM gives no NaN/Infinity; duplicates counted once; invalid targets rejected 0ms
+     × FIN-API-01 [DEF-001] customer totalAum within INR 0.01 of unrounded oracle 6ms
+     × FIN-API-02 [DEF-001] customer totalCostBasis within INR 0.01 1ms
+     × FIN-API-03 [DEF-001] customer totalUnrealisedPnl within INR 0.01 1ms
+     ✓ FIN-API-04 [INT] every position: marketValue = qty x price, P&L = MV - cost (INR 0.01) 1ms
+     ✓ FIN-API-05 allocation weights sum to 100 ± 0.05 pp for every nonzero portfolio 0ms
+     ✓ FIN-API-06 [INT] allocation class weights match oracle within 0.01 pp 0ms
+     ✓ FIN-API-07 zero-AUM customers: no NaN/Infinity anywhere, AUM = 0 0ms
+     ✓ FIN-API-08 goal fundedPct = funded/target*100 within 0.01 pp for all goals 0ms
+     ✓ FIN-API-09 goal isOverdue matches oracle rule at server as-of date 0ms
+     ✓ FIN-CF-01 monthly buy/sell match oracle inside the window the API applies (wall clock) 0ms
+     × FIN-CF-02 [DEF-006] window is the 12 months up to the data snapshot (2025-10..2026-09), not wall clock 1ms
+     ✓ FIN-CF-03 no month in the API response lies after the data snapshot month 0ms
+ ❯ api/import.test.ts (18 tests | 10 failed) 1468ms
+     ✓ API-IMP-01 [INT] clean file: counts reconcile, rows are persisted and each has an audit row in its batch 210ms
+     ✓ API-IMP-02 [INT] duplicate inside the file and vs existing DB rows are reported as duplicate and never stored twice 144ms
+     ✓ API-IMP-03 unknown instrument and unknown account are rejected row-by-row 12ms
+     ✓ API-IMP-04 future-dated row is imported but flagged 54ms
+     ✓ API-IMP-05 negative FEE amount is normalised (documented rule) and stored non-negative 54ms
+     × API-IMP-06.1 [DEF-003] negative quantity is rejected per row with a reason (no 500) 14ms
+     × API-IMP-06.2 [DEF-003] unknown transaction_type is rejected per row with a reason (no 500) 38ms
+     × API-IMP-06.3 [DEF-003] unknown status is rejected per row with a reason (no 500) 38ms
+     × API-IMP-06.4 [DEF-003] impossible date is rejected per row with a reason (no 500) 38ms
+     × API-IMP-06.5 [DEF-003] negative price is rejected per row with a reason (no 500) 147ms
+     × API-IMP-13 [DEF-008] non-numeric amount is rejected and never stored as NaN 41ms
+     × API-IMP-14 [DEF-008] no NaN amounts exist anywhere in the ledger 45ms
+     × API-IMP-07 [DEF-002] [INT] import is atomic: a failing file leaves no transactions without audit rows 136ms
+     × API-IMP-08 [DEF-002] [INT] a failed import is not recorded as COMPLETED 194ms
+     ✓ API-IMP-09 non-CSV / empty / header-only files are 400 4ms
+     × API-IMP-10 [DEF-010] missing required column is a 400 with a clear message 36ms
+     ✓ API-IMP-11 [INT] rejected rows are retrievable and exportable as CSV for the batch 160ms
+     ✓ API-IMP-12 import history lists the new batch 3ms
+ ❯ api/auth.test.ts (16 tests | 2 failed) 1323ms
+     ✓ API-AUTH-01 valid viewer login returns JWT and role VIEWER 96ms
+     ✓ API-AUTH-02 wrong password and unknown user give the same 401 (no user enumeration) 60ms
+     ✓ API-AUTH-03 empty body is a 400 validation error 3ms
+     ✓ API-AUTH-04 protected route without token is 401 2ms
+     ✓ API-AUTH-05 tampered signature is 401 56ms
+     ✓ API-AUTH-06 token signed with a different secret is 401 2ms
+     ✓ API-AUTH-07 alg=none token is rejected 2ms
+     ✓ API-AUTH-08.1 VIEWER is forbidden from /admin/imports (403) 2ms
+     ✓ API-AUTH-08.2 VIEWER is forbidden from /admin/data-quality (403) 1ms
+     ✓ API-AUTH-08.3 VIEWER is forbidden from /admin/imports/BATCH-INITIAL-SEED (403) 1ms
+     ✓ API-AUTH-09 [INT] VIEWER cannot upload an import (403) and nothing is written  324ms
+     ✓ API-AUTH-10 ADMIN can read data-quality summary 59ms
+     ✓ API-AUTH-11 /auth/me returns the caller identity 2ms
+     ✓ API-AUTH-12 [RISK-OBS] token keeps working after logout (stateless JWT, no revocation) 58ms
+     × API-AUTH-13 [DEF-009] liveness is served at GET /health as the developer brief specifies 6ms
+     × API-AUTH-14 [DEF-015] login brute force is throttled after 10 failures (stricter login limit) 648ms
+ ❯ api/concurrency.test.ts (3 tests | 2 failed) 437ms
+     × API-CON-01 [DEF-004] 10 parallel goal creates all succeed with unique ids 90ms
+     × API-CON-02 [DEF-007] 5 rounds x 3 parallel imports all succeed with distinct batch ids 131ms
+     ✓ API-CON-03 [INT] same transaction id in 2 parallel imports is persisted exactly once 55ms
+ ❯ api/goals.test.ts (25 tests | 2 failed) 309ms
+     ✓ API-GOAL-01 [INT] valid goal is created (201), persisted exactly as sent and readable in the list with funded% = 1.00 62ms
+     ✓ API-GOAL-02 target date = today is accepted (boundary) 4ms
+     ✓ API-GOAL-03 target date = yesterday is rejected with 4xx and a message 3ms
+     ✓ API-GOAL-04 overfunded goal is valid (brief §10) and reports > 100% 4ms
+     ✓ API-GOAL-05.1 target 0 is a 400 validation error 2ms
+     ✓ API-GOAL-05.2 target negative is a 400 validation error 2ms
+     ✓ API-GOAL-05.3 funded negative is a 400 validation error 2ms
+     ✓ API-GOAL-05.4 name 2 chars is a 400 validation error 3ms
+     ✓ API-GOAL-05.5 name 61 chars is a 400 validation error 2ms
+     ✓ API-GOAL-05.6 name whitespace only is a 400 validation error 2ms
+     ✓ API-GOAL-05.7 bad type is a 400 validation error 2ms
+     ✓ API-GOAL-05.8 bad priority is a 400 validation error 2ms
+     ✓ API-GOAL-05.9 date wrong format is a 400 validation error 2ms
+     ✓ API-GOAL-06 name of exactly 3 and 60 characters is accepted 6ms
+     × API-GOAL-07 [DEF-005] impossible calendar date 2030-02-30 is a 400, not a 500 8ms
+     × API-GOAL-08 [DEF-005] target 0.001 (rounds to 0.00 in NUMERIC(18,2)) is a 400, not a 500 4ms
+     ✓ API-GOAL-09 target with 2 decimals keeps exact value (no float drift) 30ms
+     ✓ API-GOAL-10 unknown customer is 404 and creates nothing 3ms
+     ✓ API-GOAL-11 unknown fields / mass assignment of goalId are ignored or rejected 4ms
+     ✓ API-GOAL-12 [INT] partial PATCH changes only the given field, persists, and survives a fresh session read 47ms
+     ✓ API-GOAL-13 PATCH to a past date is rejected 2ms
+     ✓ API-GOAL-14 seeded goal with a past date can still be edited if date is unchanged 3ms
+     ✓ API-GOAL-15 PATCH unknown goal is 404 2ms
+     ✓ API-GOAL-17 [OBS] numeric string target is coerced to a number (documented, not a defect) 3ms
+     ✓ API-GOAL-16 PATCH with invalid value is 400 and leaves data unchanged 5ms
+ ❯ api/customers.test.ts (14 tests | 1 failed) 174ms
+     ✓ API-CUS-01 default page returns 20 rows and total 120 (customers.csv row count) 16ms
+     ✓ API-CUS-02 walking every page yields 120 unique ids (no overlap/gap) 11ms
+     ✓ API-CUS-03.1 invalid pagination limit=0 is 400 2ms
+     ✓ API-CUS-03.2 invalid pagination limit=101 is 400 2ms
+     ✓ API-CUS-03.3 invalid pagination page=0 is 400 2ms
+     ✓ API-CUS-03.4 invalid pagination page=-1 is 400 2ms
+     ✓ API-CUS-03.5 invalid pagination limit=abc is 400 2ms
+     ✓ API-CUS-04 limit=100 boundary is accepted 5ms
+     ✓ API-CUS-05.1 search by C0047 finds the customer 5ms
+     ✓ API-CUS-05.2 search by aditi.iyer47@example.test finds the customer 5ms
+     ✓ API-CUS-06 search by city returns only that city 5ms
+     ✓ API-CUS-07 SQL-meta search string is treated as data (no rows, no 500) 3ms
+     ✓ API-CUS-08 unknown customer is 404 on profile, portfolio, goals, transactions 8ms
+     × API-CUS-09 [DEF-011] % and _ in search are literal, not wildcards 8ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 21 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  api/auth.test.ts > Auth & authorization > API-AUTH-13 [DEF-009] liveness is served at GET /health as the developer brief specifies
+AssertionError: expected 404 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 404
+
+ ❯ api/auth.test.ts:75:51
+     73|   });
+     74|   it('API-AUTH-13 [DEF-009] liveness is served at GET /health as the d…
+     75|     expect((await call(`${ROOT}/health`)).status).toBe(200);
+       |                                                   ^
+     76|   });
+     77|   it('API-AUTH-14 [DEF-015] login brute force is throttled after 10 fa…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/21]⎯
+
+ FAIL  api/auth.test.ts > Auth & authorization > API-AUTH-14 [DEF-015] login brute force is throttled after 10 failures (stricter login limit)
+AssertionError: expected [ 401, 401, 401, 401, 401, 401, …(6) ] to include 429
+ ❯ api/auth.test.ts:83:19
+     81|       codes.push(r.status);
+     82|     }
+     83|     expect(codes).toContain(429);
+       |                   ^
+     84|   });
+     85| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/21]⎯
+
+ FAIL  api/concurrency.test.ts > Concurrency > API-CON-01 [DEF-004] 10 parallel goal creates all succeed with unique ids
+AssertionError: expected [ 201, 201, 201, 201, 201, 201, …(2) ] to have a length of 10 but got 8
+
+- Expected
++ Received
+
+- 10
++ 8
+
+ ❯ api/concurrency.test.ts:16:44
+     14|         targetDate: addDays(serverToday(), 30) } })));
+     15|     const codes = res.map((r) => r.status);
+     16|     expect(codes.filter((c) => c === 201)).toHaveLength(10);
+       |                                            ^
+     17|     expect(new Set(res.map((r) => r.body.goalId)).size).toBe(10);
+     18|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/21]⎯
+
+ FAIL  api/concurrency.test.ts > Concurrency > API-CON-02 [DEF-007] 5 rounds x 3 parallel imports all succeed with distinct batch ids
+AssertionError: expected [ 500, 500, 500, 500, 500 ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   500,
++   500,
++   500,
++   500,
++   500,
++ ]
+
+ ❯ api/concurrency.test.ts:30:44
+     28|       res.forEach((r) => { codes.push(r.status); if (r.body?.batchId) …
+     29|     }
+     30|     expect(codes.filter((c) => c !== 201)).toEqual([]);
+       |                                            ^
+     31|     expect(ids.size).toBe(15);
+     32|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/21]⎯
+
+ FAIL  api/customers.test.ts > Customers, search & pagination > API-CUS-09 [DEF-011] % and _ in search are literal, not wildcards
+AssertionError: %: expected 120 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 120
+
+ ❯ api/customers.test.ts:55:36
+     53|     for (const q of ['%', '_']) {
+     54|       const r = await call(`/customers?search=${encodeURIComponent(q)}…
+     55|       expect(r.body.meta.total, q).toBe(0);
+       |                                    ^
+     56|     }
+     57|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/21]⎯
+
+ FAIL  api/finance.test.ts > Seeded customers: oracle vs API (all 120) > FIN-API-01 [DEF-001] customer totalAum within INR 0.01 of unrounded oracle
+AssertionError: expected [ { c: 'C0002', …(1) }, …(18) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "c": "C0002",
++     "d": 0.012430000002495944,
++   },
++   {
++     "c": "C0020",
++     "d": 0.010590000078082085,
++   },
++   {
++     "c": "C0021",
++     "d": 0.010409999988041818,
++   },
++   {
++     "c": "C0025",
++     "d": 0.010910000011790544,
++   },
++   {
++     "c": "C0026",
++     "d": 0.01647000014781952,
++   },
++   {
++     "c": "C0043",
++     "d": 0.012520000047516078,
++   },
++   {
++     "c": "C0048",
++     "d": 0.015420000068843365,
++   },
++   {
++     "c": "C0051",
++     "d": 0.014999999955762178,
++   },
++   {
++     "c": "C0057",
++     "d": 0.014830000000074506,
++   },
++   {
++     "c": "C0062",
++     "d": 0.010189999942667782,
++   },
++   {
++     "c": "C0072",
++     "d": 0.01460000011138618,
++   },
++   {
++     "c": "C0082",
++     "d": 0.010159999947063625,
++   },
++   {
++     "c": "C0091",
++     "d": 0.020069999969564378,
++   },
++   {
++     "c": "C0093",
++     "d": 0.014149999944493175,
++   },
++   {
++     "c": "C0096",
++     "d": 0.022609999985434115,
++   },
++   {
++     "c": "C0097",
++     "d": 0.014299999980721623,
++   },
++   {
++     "c": "C0100",
++     "d": 0.01169000007212162,
++   },
++   {
++     "c": "C0116",
++     "d": 0.011700000031851232,
++   },
++   {
++     "c": "C0119",
++     "d": 0.012500000069849193,
++   },
++ ]
+
+ ❯ api/finance.test.ts:57:77
+     55| describe('Seeded customers: oracle vs API (all 120)', () => {
+     56|   it('FIN-API-01 [DEF-001] customer totalAum within INR 0.01 of unroun…
+     57|     expect(worst((c) => [O[c].portfolio.total_mv, portfolios[c].totalA…
+       |                                                                             ^
+     58|   });
+     59|   it('FIN-API-02 [DEF-001] customer totalCostBasis within INR 0.01', (…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/21]⎯
+
+ FAIL  api/finance.test.ts > Seeded customers: oracle vs API (all 120) > FIN-API-02 [DEF-001] customer totalCostBasis within INR 0.01
+AssertionError: expected [ { c: 'C0024', …(1) }, …(17) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "c": "C0024",
++     "d": 0.018129999982193112,
++   },
++   {
++     "c": "C0037",
++     "d": 0.015320000005885959,
++   },
++   {
++     "c": "C0041",
++     "d": 0.011020000092685223,
++   },
++   {
++     "c": "C0054",
++     "d": 0.017730000079609454,
++   },
++   {
++     "c": "C0058",
++     "d": 0.014680000022053719,
++   },
++   {
++     "c": "C0062",
++     "d": 0.01344999996945262,
++   },
++   {
++     "c": "C0066",
++     "d": 0.010609999997541308,
++   },
++   {
++     "c": "C0071",
++     "d": 0.019580000021960586,
++   },
++   {
++     "c": "C0072",
++     "d": 0.021209999918937683,
++   },
++   {
++     "c": "C0076",
++     "d": 0.012430000002495944,
++   },
++   {
++     "c": "C0084",
++     "d": 0.012279999995371327,
++   },
++   {
++     "c": "C0088",
++     "d": 0.028709999984130263,
++   },
++   {
++     "c": "C0089",
++     "d": 0.012899999972432852,
++   },
++   {
++     "c": "C0093",
++     "d": 0.01329000003170222,
++   },
++   {
++     "c": "C0094",
++     "d": 0.010939999992842786,
++   },
++   {
++     "c": "C0095",
++     "d": 0.01041999994777143,
++   },
++   {
++     "c": "C0109",
++     "d": 0.013679999974556267,
++   },
++   {
++     "c": "C0115",
++     "d": 0.02413999999407679,
++   },
++ ]
+
+ ❯ api/finance.test.ts:60:85
+     58|   });
+     59|   it('FIN-API-02 [DEF-001] customer totalCostBasis within INR 0.01', (…
+     60|     expect(worst((c) => [O[c].portfolio.total_cost, portfolios[c].tota…
+       |                                                                                     ^
+     61|   });
+     62|   it('FIN-API-03 [DEF-001] customer totalUnrealisedPnl within INR 0.01…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/21]⎯
+
+ FAIL  api/finance.test.ts > Seeded customers: oracle vs API (all 120) > FIN-API-03 [DEF-001] customer totalUnrealisedPnl within INR 0.01
+AssertionError: expected [ { c: 'C0004', …(1) }, …(37) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "c": "C0004",
++     "d": 0.010419999998703133,
++   },
++   {
++     "c": "C0010",
++     "d": 0.014939999999114661,
++   },
++   {
++     "c": "C0015",
++     "d": 0.018949999997857958,
++   },
++   {
++     "c": "C0017",
++     "d": 0.014090000000578584,
++   },
++   {
++     "c": "C0024",
++     "d": 0.013330000001587905,
++   },
++   {
++     "c": "C0025",
++     "d": 0.014300000002549496,
++   },
++   {
++     "c": "C0026",
++     "d": 0.014589999998861458,
++   },
++   {
++     "c": "C0027",
++     "d": 0.017699999996693805,
++   },
++   {
++     "c": "C0028",
++     "d": 0.014509999999972933,
++   },
++   {
++     "c": "C0033",
++     "d": 0.010849999998754356,
++   },
++   {
++     "c": "C0043",
++     "d": 0.014689999999973224,
++   },
++   {
++     "c": "C0044",
++     "d": 0.01224000000001979,
++   },
++   {
++     "c": "C0051",
++     "d": 0.013459999998303829,
++   },
++   {
++     "c": "C0052",
++     "d": 0.015790000000379223,
++   },
++   {
++     "c": "C0054",
++     "d": 0.01682000000073458,
++   },
++   {
++     "c": "C0055",
++     "d": 0.01254999999946449,
++   },
++   {
++     "c": "C0057",
++     "d": 0.019620000006398186,
++   },
++   {
++     "c": "C0058",
++     "d": 0.01284999999916181,
++   },
++   {
++     "c": "C0066",
++     "d": 0.010630000000674045,
++   },
++   {
++     "c": "C0071",
++     "d": 0.01478000000497559,
++   },
++   {
++     "c": "C0072",
++     "d": 0.03581000000031054,
++   },
++   {
++     "c": "C0075",
++     "d": 0.015600000000631553,
++   },
++   {
++     "c": "C0076",
++     "d": 0.010129999998753192,
++   },
++   {
++     "c": "C0081",
++     "d": 0.014509999999063439,
++   },
++   {
++     "c": "C0082",
++     "d": 0.014919999999619904,
++   },
++   {
++     "c": "C0088",
++     "d": 0.034879999991972,
++   },
++   {
++     "c": "C0089",
++     "d": 0.012230000000272412,
++   },
++   {
++     "c": "C0091",
++     "d": 0.02164999999877182,
++   },
++   {
++     "c": "C0092",
++     "d": 0.010150000000066939,
++   },
++   {
++     "c": "C0093",
++     "d": 0.027439999999842257,
++   },
++   {
++     "c": "C0094",
++     "d": 0.012779999999111169,
++   },
++   {
++     "c": "C0096",
++     "d": 0.01587999999992462,
++   },
++   {
++     "c": "C0103",
++     "d": 0.011199999999917054,
++   },
++   {
++     "c": "C0108",
++     "d": 0.015349999997852137,
++   },
++   {
++     "c": "C0112",
++     "d": 0.01479000000108499,
++   },
++   {
++     "c": "C0115",
++     "d": 0.02669999998761341,
++   },
++   {
++     "c": "C0119",
++     "d": 0.015890000002400484,
++   },
++   {
++     "c": "C0120",
++     "d": 0.01467000000002372,
++   },
++ ]
+
+ ❯ api/finance.test.ts:63:88
+     61|   });
+     62|   it('FIN-API-03 [DEF-001] customer totalUnrealisedPnl within INR 0.01…
+     63|     expect(worst((c) => [O[c].portfolio.total_pnl, portfolios[c].total…
+       |                                                                                        ^
+     64|   });
+     65|   it('FIN-API-04 [INT] every position: marketValue = qty x price, P&L …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/21]⎯
+
+ FAIL  api/finance.test.ts > Cash flow (settled BUY/SELL, future excluded) > FIN-CF-02 [DEF-006] window is the 12 months up to the data snapshot (2025-10..2026-09), not wall clock
+AssertionError: expected [ 'C0001/2025-10', …(11) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "C0001/2025-10",
++   "C0001/2025-11",
++   "C0001/2025-12",
++   "C0002/2025-10",
++   "C0002/2025-12",
++   "C0020/2025-10",
++   "C0020/2025-11",
++   "C0020/2025-12",
++   "C0047/2025-12",
++   "C0089/2025-10",
++   "C0089/2025-11",
++   "C0089/2025-12",
++ ]
+
+ ❯ api/finance.test.ts:147:21
+    145|       for (const mon of Object.keys(O[c].cashflow)) if (win.has(mon) &…
+    146|     }
+    147|     expect(missing).toEqual([]);
+       |                     ^
+    148|   });
+    149|   it('FIN-CF-03 no month in the API response lies after the data snaps…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/21]⎯
+
+ FAIL  api/goals.test.ts > Goal create - validation & boundaries > API-GOAL-07 [DEF-005] impossible calendar date 2030-02-30 is a 400, not a 500
+AssertionError: expected 500 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 500
+
+ ❯ api/goals.test.ts:53:69
+     51|   });
+     52|   it('API-GOAL-07 [DEF-005] impossible calendar date 2030-02-30 is a 4…
+     53|     expect((await post(goal({ targetDate: '2030-02-30' }))).status).to…
+       |                                                                     ^
+     54|   });
+     55|   it('API-GOAL-08 [DEF-005] target 0.001 (rounds to 0.00 in NUMERIC(18…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/21]⎯
+
+ FAIL  api/goals.test.ts > Goal create - validation & boundaries > API-GOAL-08 [DEF-005] target 0.001 (rounds to 0.00 in NUMERIC(18,2)) is a 400, not a 500
+AssertionError: expected 500 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 500
+
+ ❯ api/goals.test.ts:56:64
+     54|   });
+     55|   it('API-GOAL-08 [DEF-005] target 0.001 (rounds to 0.00 in NUMERIC(18…
+     56|     expect((await post(goal({ targetAmount: 0.001 }))).status).toBe(40…
+       |                                                                ^
+     57|   });
+     58|   it('API-GOAL-09 target with 2 decimals keeps exact value (no float d…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/21]⎯
+
+ FAIL  api/import.test.ts > Admin CSV import > API-IMP-06.1 [DEF-003] negative quantity is rejected per row with a reason (no 500)
+ FAIL  api/import.test.ts > Admin CSV import > API-IMP-06.2 [DEF-003] unknown transaction_type is rejected per row with a reason (no 500)
+ FAIL  api/import.test.ts > Admin CSV import > API-IMP-06.3 [DEF-003] unknown status is rejected per row with a reason (no 500)
+ FAIL  api/import.test.ts > Admin CSV import > API-IMP-06.4 [DEF-003] impossible date is rejected per row with a reason (no 500)
+ FAIL  api/import.test.ts > Admin CSV import > API-IMP-06.5 [DEF-003] negative price is rejected per row with a reason (no 500)
+AssertionError: expected 500 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 500
+
+ ❯ api/import.test.ts:61:22
+     59|     const p = uid();
+     60|     const r = await upload('bad.csv', [HEADER, row(`${p}1`), row(`${p}…
+     61|     expect(r.status).toBe(201);
+       |                      ^
+     62|     expect(r.body).toMatchObject({ imported: 1, rejected: 1 });
+     63|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/21]⎯
+
+ FAIL  api/import.test.ts > Admin CSV import > API-IMP-13 [DEF-008] non-numeric amount is rejected and never stored as NaN
+AssertionError: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ api/import.test.ts:67:29
+     65|     const p = uid();
+     66|     const r = await upload('nan.csv', [HEADER, row(`${p}1`, { amount: …
+     67|     expect(r.body.rejected).toBe(1);
+       |                             ^
+     68|     expect(sql(`select count(*) from transactions where transaction_id…
+     69|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/21]⎯
+
+ FAIL  api/import.test.ts > Admin CSV import > API-IMP-14 [DEF-008] no NaN amounts exist anywhere in the ledger
+AssertionError: expected '1' to be '0' // Object.is equality
+
+Expected: "0"
+Received: "1"
+
+ ❯ api/import.test.ts:71:112
+     69|   });
+     70|   it('API-IMP-14 [DEF-008] no NaN amounts exist anywhere in the ledger…
+     71|     expect(sql(`select count(*) from transactions where amount = 'NaN'…
+       |                                                                                                                ^
+     72|   });
+     73|   it('API-IMP-07 [DEF-002] [INT] import is atomic: a failing file leav…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/21]⎯
+
+ FAIL  api/import.test.ts > Admin CSV import > API-IMP-07 [DEF-002] [INT] import is atomic: a failing file leaves no transactions without audit rows
+AssertionError: expected '200' to be '0' // Object.is equality
+
+Expected: "0"
+Received: "200"
+
+ ❯ api/import.test.ts:79:20
+     77|     const orphan = sql(`select count(*) from transactions t where tran…
+     78|                         and not exists (select 1 from import_rows r wh…
+     79|     expect(orphan).toBe('0');
+       |                    ^
+     80|   });
+     81|   it('API-IMP-08 [DEF-002] [INT] a failed import is not recorded as CO…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/21]⎯
+
+ FAIL  api/import.test.ts > Admin CSV import > API-IMP-08 [DEF-002] [INT] a failed import is not recorded as COMPLETED
+AssertionError: expected 'COMPLETED:0:0' not to be 'COMPLETED:0:0' // Object.is equality
+ ❯ api/import.test.ts:86:20
+     84|     const st = sql(`select status||':'||imported_count||':'||rejected_…
+     85|     // Either the whole file is handled (rejected 1) or the batch is m…
+     86|     expect(st).not.toBe('COMPLETED:0:0');
+       |                    ^
+     87|   });
+     88|   it('API-IMP-09 non-CSV / empty / header-only files are 400', async (…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/21]⎯
+
+ FAIL  api/import.test.ts > Admin CSV import > API-IMP-10 [DEF-010] missing required column is a 400 with a clear message
+AssertionError: expected 500 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 500
+
+ ❯ api/import.test.ts:94:22
+     92|   it('API-IMP-10 [DEF-010] missing required column is a 400 with a cle…
+     93|     const r = await upload('nocol.csv', 'transaction_id,account_id\nX1…
+     94|     expect(r.status).toBe(400);
+       |                      ^
+     95|   });
+     96|   it('API-IMP-11 [INT] rejected rows are retrievable and exportable as…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/21]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  21 failed | 71 passed (92)
+   Start at  10:19:50
+   Duration  68.35s (transform 87ms, setup 0ms, import 277ms, tests 66.70s, environment 0ms)
+
+JSON report written to <repo>/qa/reports/windows-2026-12-08/api-results-windows.json
+JUNIT report written to <repo>/qa/reports/windows-2026-12-08/api-junit-windows.xml
+exit=1
+commit 33d9316

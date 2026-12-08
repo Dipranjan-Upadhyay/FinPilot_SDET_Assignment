@@ -1,0 +1,193 @@
+git: 86ecae3 branch qa/sdet-assessment
+### STEP: install (frozen lockfile)  (08:00:53)
+Scope: all 5 workspace projects
+Already up to date
+Done in 394ms using pnpm v11.10.0
+    PASS
+### STEP: build shared  (08:00:53)
+$ tsc
+    PASS
+### STEP: lint  (08:00:55)
+$ pnpm -r lint
+Scope: 4 of 5 workspace projects
+apps/api lint$ oxlint --type-aware src/ test/
+apps/web lint$ eslint
+apps/api lint: Done
+apps/web lint: /home/claude/work/repo/apps/web/src/app/api/[...path]/route.ts
+apps/web lint:   205:11  warning  'msg' is assigned a value but never used  @typescript-eslint/no-unused-vars
+apps/web lint: ✖ 1 problem (0 errors, 1 warning)
+apps/web lint: Done
+    PASS
+### STEP: type-check  (08:01:02)
+$ pnpm -r type-check
+Scope: 4 of 5 workspace projects
+packages/shared type-check$ tsc --noEmit
+packages/shared type-check: Done
+apps/api type-check$ tsc --noEmit
+apps/web type-check$ tsc --noEmit
+apps/web type-check: Done
+apps/api type-check: Done
+    PASS
+### STEP: unit api (gate)  (08:01:08)
+No projects matched the filters in "/home/claude/work/repo"
+    PASS
+### STEP: unit web (gate)  (08:01:09)
+
+ RUN  v4.1.12 /home/claude/work/repo/apps/web
+
+
+ Test Files  9 passed (9)
+      Tests  122 passed | 6 skipped (128)
+   Start at  08:01:10
+   Duration  1.80s (transform 272ms, setup 0ms, import 808ms, tests 78ms, environment 1ms)
+
+    PASS
+### STEP: reset + migrate + seed  (08:01:12)
+NOTICE:  drop cascades to 12 other objects
+DETAIL:  drop cascades to table customers
+drop cascades to table instruments
+drop cascades to table accounts
+drop cascades to table risk_profiles
+drop cascades to table goals
+drop cascades to table holdings_snapshot
+drop cascades to table transactions
+drop cascades to table import_batches
+drop cascades to table import_rows
+drop cascades to table users
+drop cascades to view v_monthly_net_flows
+drop cascades to view v_portfolio_positions
+NOTICE:  drop cascades to table drizzle.__drizzle_migrations
+$ pnpm --filter api db:migrate
+$ pnpm build && node dist/database/migrate.js
+$ nest build
+$ pnpm --filter api db:seed
+$ pnpm build && node dist/database/seed.js
+$ nest build
+======================================================================
+Database Seeding & Reconciliation Completed Successfully!
+======================================================================
+    PASS
+### STEP: existing api e2e  (08:01:26)
+No projects matched the filters in "/home/claude/work/repo"
+    PASS
+### STEP: build + start api  (08:01:26)
+{"status":"ok","timestamp":"2026-12-05T08:01:32.939Z"}    PASS
+### STEP: smoke  (08:01:32)
+{"status":"ok","timestamp":"2026-12-05T08:01:32.955Z"}    PASS
+### STEP: oracle fixture  (08:01:33)
+{
+ "as_of": "2026-06-30",
+ "portfolio": {
+  "total_mv": "3300",
+  "total_cost": "3100",
+  "total_pnl": "200",
+  "total_pnl_pct": "6.451612903225806451612903225806451612903",
+  "accounts": {
+   "A1": {
+    "mv": "2100",
+    "cost": "2000",
+    "pnl": "100"
+   },
+   "A2": {
+    "mv": "1200",
+    "cost": "1100",
+    "pnl": "100"
+   }
+  },
+  "allocation_pct": {
+   "Equity": "69.69696969696969696969696969696969696970",
+   "Debt": "27.27272727272727272727272727272727272727",
+   "Cash": "3.030303030303030303030303030303030303030"
+  }
+ },
+ "goals": {
+  "Education": {
+   "valid": true,
+   "funded_pct": "25.00",
+   "overdue": true
+  },
+  "Retirement": {
+   "valid": true,
+   "funded_pct": "75.00",
+   "overdue": false
+  },
+  "Emergency": {
+   "valid": true,
+   "funded_pct": "120.0",
+   "overdue": false
+  }
+ },
+ "goal_aggregate_ratio_of_sums_pct": "70.0",
+ "goal_mean_of_ratios_pct_WRONG_METHOD": "73.33333333333333333333333333333333333333",
+ "edge": {
+  "zero_aum_allocation": {
+   "total_mv": "0",
+   "total_cost": "0",
+   "total_pnl": "0",
+   "total_pnl_pct": "0",
+   "accounts": {},
+   "allocation_pct": {}
+  },
+  "duplicate_position_counted_once": "3300",
+  "invalid_target_zero": {
+   "valid": false
+  },
+  "invalid_target_negative": {
+   "valid": false
+  },
+  "negative_funded": {
+   "valid": false
+  },
+  "overdue_equal_date_unfunded": {
+   "valid": true,
+   "funded_pct": "10.0",
+   "overdue": false
+  },
+  "overdue_day_before_unfunded": {
+   "valid": true,
+   "funded_pct": "10.0",
+   "overdue": true
+  },
+  "overdue_day_before_fully_funded": {
+   "valid": true,
+   "funded_pct": "100",
+   "overdue": false
+  },
+  "high_precision_mv": "15.185185062185185047"
+ }
+}
+    PASS
+### STEP: sql assertions  (08:01:33)
+SQL-01,Holdings: one row per (account, instrument, snapshot) — duplicates removed,0
+SQL-02,Holdings reference existing account and instrument,0
+SQL-03,All holdings share one snapshot date and price date (consistent snapshot),0
+SQL-04,is_future flag equals (trade_date > snapshot reference date),0
+SQL-05,Transactions before account open are flagged,0
+SQL-06,Transactions on CLOSED accounts are flagged,0
+SQL-07,Cash-event sign convention: no negative amounts stored,0
+SQL-08,BUY/SELL amount = quantity x price (within INR 0.01),0
+SQL-09,Goals: target > 0 and funded >= 0,0
+SQL-10,Import batch counters equal import_rows outcome counts,0
+SQL-11,Every imported/future row in import_rows exists in transactions,0
+    PASS
+### STEP: api black-box (gate)  (08:01:33)
+
+ RUN  v4.1.12 /home/claude/work/repo/qa
+
+ ✓ api/import.test.ts (18 tests | 10 skipped) 438ms
+ ✓ api/auth.test.ts (16 tests | 2 skipped) 391ms
+ ✓ api/concurrency.test.ts (3 tests | 2 skipped) 249ms
+ ✓ api/customers.test.ts (14 tests | 1 skipped) 214ms
+ ✓ api/finance.test.ts (16 tests | 4 skipped) 63298ms
+ ✓ api/goals.test.ts (25 tests | 2 skipped) 236ms
+
+ Test Files  6 passed (6)
+      Tests  71 passed | 21 skipped (92)
+   Start at  08:02:34
+   Duration  65.66s (transform 113ms, setup 0ms, import 221ms, tests 64.83s, environment 0ms)
+
+JSON report written to /home/claude/work/repo/qa/reports/api-results.json
+JUNIT report written to /home/claude/work/repo/qa/reports/api-junit.xml
+    PASS
+CI RESULT: PASSED
+Terminated

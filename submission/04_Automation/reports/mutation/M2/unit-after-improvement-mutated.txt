@@ -1,0 +1,9 @@
+     × UNIT-AUTHZ-01 controller requires role ADMIN 5ms
+     × UNIT-AUTHZ-02 handler importTransactions is not downgraded below ADMIN 1ms
+     × UNIT-AUTHZ-02 handler getImportBatches is not downgraded below ADMIN 0ms
+     × UNIT-AUTHZ-02 handler getImportBatch is not downgraded below ADMIN 1ms
+     × UNIT-AUTHZ-02 handler getRejectedRows is not downgraded below ADMIN 1ms
+     × UNIT-AUTHZ-02 handler downloadRejectedRowsCsv is not downgraded below ADMIN 0ms
+     × UNIT-AUTHZ-02 handler getDataQualitySummary is not downgraded below ADMIN 0ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  7 failed (7)

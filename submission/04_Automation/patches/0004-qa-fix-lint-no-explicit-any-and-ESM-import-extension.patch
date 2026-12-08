@@ -1,0 +1,83 @@
+From 3352d59082932f2941e8b0af3805e9dcc2bb3be3 Mon Sep 17 00:00:00 2001
+From: Dipranjan Upadhyay <medipranjan@gmail.com>
+Date: Sat, 5 Dec 2026 08:00:52 +0000
+Subject: [PATCH 04/12] qa: fix lint (no-explicit-any) and ESM import
+ extensions in QA specs - caught by local CI gate
+
+---
+ apps/api/src/admin/admin.controller.qa.spec.ts | 4 ++--
+ apps/api/src/database/anomaly-rules.qa.spec.ts | 2 +-
+ apps/api/src/goals/goals.service.qa.spec.ts    | 2 +-
+ apps/web/__tests__/qa-sdet.test.ts             | 8 ++++----
+ 4 files changed, 8 insertions(+), 8 deletions(-)
+
+diff --git a/apps/api/src/admin/admin.controller.qa.spec.ts b/apps/api/src/admin/admin.controller.qa.spec.ts
+index 1bb884a..84a6d5f 100644
+--- a/apps/api/src/admin/admin.controller.qa.spec.ts
++++ b/apps/api/src/admin/admin.controller.qa.spec.ts
+@@ -5,8 +5,8 @@
+ import 'reflect-metadata';
+ import { describe, it, expect } from 'vitest';
+ import { Reflector } from '@nestjs/core';
+-import { AdminController } from './admin.controller';
+-import { ROLES_KEY } from '../auth/decorators/roles.decorator';
++import { AdminController } from './admin.controller.js';
++import { ROLES_KEY } from '../auth/decorators/roles.decorator.js';
+ 
+ const reflector = new Reflector();
+ const handlers = Object.getOwnPropertyNames(AdminController.prototype).filter((m) => m !== 'constructor');
+diff --git a/apps/api/src/database/anomaly-rules.qa.spec.ts b/apps/api/src/database/anomaly-rules.qa.spec.ts
+index 0db9666..ecdabc9 100644
+--- a/apps/api/src/database/anomaly-rules.qa.spec.ts
++++ b/apps/api/src/database/anomaly-rules.qa.spec.ts
+@@ -4,7 +4,7 @@
+  * [DEF-xxx] tests reproduce open defects and fail until fixed.
+  */
+ import { describe, it, expect } from 'vitest';
+-import { reconcileTransactionRow } from './anomaly-rules';
++import { reconcileTransactionRow } from './anomaly-rules.js';
+ 
+ const REF = '2026-09-18';
+ const instruments = () => new Set(['I0001', 'I0014']);
+diff --git a/apps/api/src/goals/goals.service.qa.spec.ts b/apps/api/src/goals/goals.service.qa.spec.ts
+index ebeeee7..8347900 100644
+--- a/apps/api/src/goals/goals.service.qa.spec.ts
++++ b/apps/api/src/goals/goals.service.qa.spec.ts
+@@ -4,7 +4,7 @@
+  * and the DB boundary is irrelevant to it.
+  */
+ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+-import { GoalsService } from './goals.service';
++import { GoalsService } from './goals.service.js';
+ 
+ const svc = new GoalsService({} as any);
+ const map = (o: Partial<Record<string, any>>) => (svc as any).mapGoal({
+diff --git a/apps/web/__tests__/qa-sdet.test.ts b/apps/web/__tests__/qa-sdet.test.ts
+index 352d3c3..2e66e54 100644
+--- a/apps/web/__tests__/qa-sdet.test.ts
++++ b/apps/web/__tests__/qa-sdet.test.ts
+@@ -64,10 +64,10 @@ describe('UI-DATE overdue / relative dates use the same "today" as the API', ()
+ 
+ describe('UI-FMT formatting never shows NaN/Infinity', () => {
+   it.each([[null], [undefined], [Number.NaN], [Infinity]])('UI-FMT-01 inr(%s) is a safe placeholder', (v) => {
+-    expect(inr(v as any)).not.toMatch(/NaN|Infinity/);
++    expect(inr(v as number | null | undefined)).not.toMatch(/NaN|Infinity/);
+   });
+   it.each([[null], [Number.NaN]])('UI-FMT-02 pct(%s) is a safe placeholder', (v) => {
+-    expect(pct(v as any)).not.toMatch(/NaN|Infinity/);
++    expect(pct(v as number | null)).not.toMatch(/NaN|Infinity/);
+   });
+   it('UI-FMT-03 INR uses Indian grouping and 2 decimals', () => {
+     expect(inr(1234567.891)).toMatch(/12,34,567\.89/);
+@@ -81,9 +81,9 @@ describe('UI-PROXY gateway error contract', () => {
+   const orig = global.fetch;
+   afterEach(() => { global.fetch = orig; });
+   it('UI-PROXY-01 [DEF-014] backend unreachable gives 502 with a user-meaningful message', async () => {
+-    global.fetch = vi.fn().mockRejectedValue(new TypeError('fetch failed')) as any;
++    global.fetch = vi.fn().mockRejectedValue(new TypeError('fetch failed')) as unknown as typeof fetch;
+     const req = new NextRequest('http://localhost:3000/api/v1/customers', { headers: { cookie: 'finpilot_token=x' } });
+-    const res = await GET(req, { params: Promise.resolve({ path: ['v1', 'customers'] }) } as any);
++    const res = await GET(req, { params: Promise.resolve({ path: ['v1', 'customers'] }) } as unknown as Parameters<typeof GET>[1]);
+     expect(res.status).toBe(502);
+     const body = await res.json();
+     expect(body.message).not.toBe('test');

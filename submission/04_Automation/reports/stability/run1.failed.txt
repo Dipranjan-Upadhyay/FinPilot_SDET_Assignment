@@ -1,0 +1,20 @@
+Admin CSV import API-IMP-06 [DEF-003] im
+Admin CSV import API-IMP-06 [DEF-003] ne
+Admin CSV import API-IMP-06 [DEF-003] ne
+Admin CSV import API-IMP-06 [DEF-003] un
+Admin CSV import API-IMP-06 [DEF-003] un
+Admin CSV import API-IMP-07 [DEF-002] im
+Admin CSV import API-IMP-08 [DEF-002] a 
+Admin CSV import API-IMP-10 [DEF-010] mi
+Admin CSV import API-IMP-13 [DEF-008] no
+Admin CSV import API-IMP-14 [DEF-008] no
+Auth & authorization API-AUTH-13 [DEF-00
+Auth & authorization API-AUTH-14 [DEF-01
+Cash flow (settled BUY/SELL, future excl
+Concurrency API-CON-01 [DEF-004] 10 para
+Customers, search & pagination API-CUS-0
+Goal create - validation & boundaries AP
+Goal create - validation & boundaries AP
+Seeded customers: oracle vs API (all 120
+Seeded customers: oracle vs API (all 120
+Seeded customers: oracle vs API (all 120

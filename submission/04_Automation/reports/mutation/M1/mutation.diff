@@ -1,0 +1,13 @@
+diff --git a/apps/api/src/goals/goals.service.ts b/apps/api/src/goals/goals.service.ts
+index 20f6973..6a55a63 100644
+--- a/apps/api/src/goals/goals.service.ts
++++ b/apps/api/src/goals/goals.service.ts
+@@ -29,7 +29,7 @@ export class GoalsService {
+     const target = parseFloat(r.targetAmount) || 0;
+     const funded = parseFloat(r.currentFundedAmount) || 0;
+     const fundedPct =
+-      target > 0 ? Number(((funded / target) * 100).toFixed(2)) : 0;
++      target > 0 ? Number(((funded / target) * 100).toFixed(1)) : 0;
+     const isOverdue = r.targetDate < today && funded < target;
+ 
+     return {

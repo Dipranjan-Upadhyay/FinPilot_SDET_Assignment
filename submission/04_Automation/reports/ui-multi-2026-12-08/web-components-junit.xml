@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="16" failures="1" errors="0" time="0.0305482">
+    <testsuite name="__tests__/qa-components.test.tsx" timestamp="2026-12-08T06:31:54.025Z" hostname="BabaD" tests="16" failures="1" errors="0" skipped="0" time="0.0305482">
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-01 GoalsPreviewCard: loading, empty and ordered data states &gt; UI-CMP-01.1 loading renders an accessible status skeleton and no goal rows" time="0.0073678">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-01 GoalsPreviewCard: loading, empty and ordered data states &gt; UI-CMP-01.2 empty list renders &quot;No goals yet.&quot; and keeps the Manage goals link" time="0.0008703">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-01 GoalsPreviewCard: loading, empty and ordered data states &gt; UI-CMP-01.3 HIGH priority first; overfunded 120 % shows 120 % but the progressbar is capped at 100" time="0.001621">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-02 AssetAllocationCard: empty state and table output &gt; UI-CMP-02.1 no buckets renders the empty state, not an empty table" time="0.0011529">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-02 AssetAllocationCard: empty state and table output &gt; UI-CMP-02.2 one row per asset class with positions, value and weight (brief §10 fixture weights)" time="0.0012655">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-03 RecentTransactionsCard: cash-sign convention and states &gt; UI-CMP-03.1 BUY and FEE are outflows (-), SELL and DIVIDEND inflows (+); non-settled rows carry a status badge" time="0.0014223">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-03 RecentTransactionsCard: cash-sign convention and states &gt; UI-CMP-03.2 no transactions: empty message and no &quot;See all&quot; link" time="0.0003403">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-04 CashFlowChart: table output and empty state &gt; UI-CMP-04.1 table rows match the months given, with signed net flow" time="0.001586">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-04 CashFlowChart: table output and empty state &gt; UI-CMP-04.2 no months renders the empty message" time="0.0004488">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-04 CashFlowChart: table output and empty state &gt; UI-CMP-04.3 [DEF-008] a month whose net flow is null (NaN in the DB) is shown as unknown, not as ₹0" time="0.0046046">
+            <failure message="expected &apos;2026-08 - ₹200 ₹0&apos; not to match /₹0\b/" type="AssertionError">
+AssertionError: expected &apos;2026-08 - ₹200 ₹0&apos; not to match /₹0\b/
+
+- Expected:
+/₹0\b/
+
++ Received:
+&quot;2026-08 - ₹200 ₹0&quot;
+
+ ❯ __tests__/qa-components.test.tsx:142:21
+            </failure>
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-05 AppShell: role-dependent navigation &gt; UI-CMP-05.1 VIEWER sees no admin links" time="0.0025333">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-05 AppShell: role-dependent navigation &gt; UI-CMP-05.2 ADMIN sees Data import and Data quality links" time="0.0022016">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-05 AppShell: role-dependent navigation &gt; UI-CMP-05.3 the current customer section links to that customer and marks the active page" time="0.0023936">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-06 ProtectedRoute: auth-state gating &gt; UI-CMP-06.1 while the session is loading, children are not rendered" time="0.0006811">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-06 ProtectedRoute: auth-state gating &gt; UI-CMP-06.2 signed out: renders nothing (no stale data)" time="0.0002015">
+        </testcase>
+        <testcase classname="__tests__/qa-components.test.tsx" name="UI-CMP-06 ProtectedRoute: auth-state gating &gt; UI-CMP-06.3 VIEWER on an ADMIN-only route renders nothing; ADMIN renders the children" time="0.000283">
+        </testcase>
+    </testsuite>
+</testsuites>

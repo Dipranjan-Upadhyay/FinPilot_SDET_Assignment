@@ -1,0 +1,244 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="26" failures="3" errors="0" time="0.3893996">
+    <testsuite name="api/transactions.test.ts" timestamp="2026-12-08T06:26:29.890Z" hostname="BabaD" tests="26" failures="3" errors="0" skipped="0" time="0.3893996">
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-01 [INT] total equals the seed-CSV ledger for the customer and every row belongs to its accounts" time="0.0334353">
+            <system-out>
+[qa +0.1s] GET /customers/C0020/transactions?pageSize=100
+
+[qa +0.2s] GET /customers/C0020/transactions?x=1&amp;pageSize=100&amp;page=1
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-02 pagination: pageSize 7 walks every row exactly once and meta is consistent" time="0.0575556">
+            <system-out>
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=1
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=1
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=2
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=3
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=4
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=5
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=6
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=7
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=8
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=9
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=10
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=11
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=12
+
+[qa +0.2s] GET /customers/C0020/transactions?pageSize=7&amp;page=13
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-03 default order is tradeDate desc with a stable transactionId desc tie-break" time="0.0122623">
+            <system-out>
+[qa +0.2s] GET /customers/C0020/transactions?x=1&amp;pageSize=100&amp;page=1
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-04 sortBy=amount asc is monotonic and is the same set of rows" time="0.0047986">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?sortBy=amount&amp;sortDir=asc&amp;pageSize=100&amp;page=1
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-05.1 filter type=BUY returns exactly the matching seed rows" time="0.0050855">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?type=BUY&amp;pageSize=100&amp;page=1
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-05.2 filter transactionType=DIVIDEND returns exactly the matching seed rows" time="0.0042979">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?transactionType=DIVIDEND&amp;pageSize=100&amp;page=1
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-05.3 filter status=PENDING returns exactly the matching seed rows" time="0.0038506">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?status=PENDING&amp;pageSize=100&amp;page=1
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-05.4 filter status=REVERSED returns exactly the matching seed rows" time="0.0043271">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?status=REVERSED&amp;pageSize=100&amp;page=1
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-06 accountId filter: each of the customer&apos;s accounts returns only its rows; counts add up" time="0.0117065">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?accountId=A00025&amp;pageSize=100&amp;page=1
+
+[qa +0.3s] GET /customers/C0020/transactions?accountId=A00026&amp;pageSize=100&amp;page=1
+
+[qa +0.3s] GET /customers/C0020/transactions?accountId=A00027&amp;pageSize=100&amp;page=1
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-07 combined filters (account + type + date range) match the seed rows" time="0.004102">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?accountId=A00025&amp;type=SELL&amp;startDate=2025-06-01&amp;endDate=2026-06-30&amp;pageSize=100&amp;page=1
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-08 date boundaries are inclusive: startDate = endDate = a trade date returns that day&apos;s rows" time="0.008445">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?startDate=2025-02-17&amp;endDate=2025-02-17&amp;pageSize=100&amp;page=1
+
+[qa +0.3s] GET /customers/C0020/transactions?dateFrom=2025-02-17&amp;dateTo=2025-02-17&amp;pageSize=100&amp;page=1
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-09 isFuture=true returns only the future-dated seed row (other customer C0003)" time="0.0090822">
+            <system-out>
+[qa +0.3s] GET /customers/C0003/transactions?isFuture=true
+
+[qa +0.3s] GET /customers/C0020/transactions?isFuture=true
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-10 scope: another customer&apos;s account id returns no rows (no cross-customer leak)" time="0.0035099">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?accountId=A00001
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-11 amounts are non-negative and BUY/SELL amount = quantity x price (INR 0.01), as in the seed" time="0.0070671">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?x=1&amp;pageSize=100&amp;page=1
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-12 customer id is case-insensitive; unknown customer is 404" time="0.006744">
+            <system-out>
+[qa +0.3s] GET /customers/c0020/transactions?pageSize=1
+
+[qa +0.3s] GET /customers/C9999/transactions?pageSize=1
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-13.1 invalid query pageSize=0 is a 400 with a message" time="0.0020444">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?pageSize=0
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-13.2 invalid query pageSize=101 is a 400 with a message" time="0.0017842">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?pageSize=101
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-13.3 invalid query page=0 is a 400 with a message" time="0.0016602">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?page=0
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-13.4 invalid query sortBy=price is a 400 with a message" time="0.0013616">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?sortBy=price
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-13.5 invalid query sortDir=up is a 400 with a message" time="0.0014781">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?sortDir=up
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-13.6 invalid query type=GIFT is a 400 with a message" time="0.0019685">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?type=GIFT
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-13.7 invalid query status=DONE is a 400 with a message" time="0.0016811">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?status=DONE
+
+            </system-out>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-14.1 [DEF-022] malformed date filter startDate=2026-02-30 is a 400, not a 500" time="0.0079552">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?startDate=2026-02-30
+
+            </system-out>
+            <system-err>
+[qa +0.3s] WARN GET /customers/C0020/transactions?startDate=2026-02-30 -&gt; 500
+
+            </system-err>
+            <failure message="expected 500 to be 400 // Object.is equality" type="AssertionError">
+AssertionError: expected 500 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 500
+
+ ❯ api/transactions.test.ts:173:37
+            </failure>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-14.2 [DEF-022] malformed date filter endDate=2026-13-01 is a 400, not a 500" time="0.0326394">
+            <system-out>
+[qa +0.3s] GET /customers/C0020/transactions?endDate=2026-13-01
+
+            </system-out>
+            <system-err>
+[qa +0.4s] WARN GET /customers/C0020/transactions?endDate=2026-13-01 -&gt; 500
+
+            </system-err>
+            <failure message="expected 500 to be 400 // Object.is equality" type="AssertionError">
+AssertionError: expected 500 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 500
+
+ ❯ api/transactions.test.ts:173:37
+            </failure>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-14.3 [DEF-022] malformed date filter startDate=abc is a 400, not a 500" time="0.0315546">
+            <system-out>
+[qa +0.4s] GET /customers/C0020/transactions?startDate=abc
+
+            </system-out>
+            <system-err>
+[qa +0.4s] WARN GET /customers/C0020/transactions?startDate=abc -&gt; 500
+
+            </system-err>
+            <failure message="expected 500 to be 400 // Object.is equality" type="AssertionError">
+AssertionError: expected 500 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 500
+
+ ❯ api/transactions.test.ts:173:37
+            </failure>
+        </testcase>
+        <testcase classname="api/transactions.test.ts" name="Transactions (FP-04) &gt; API-TX-15 no token is 401" time="0.0019391">
+            <system-out>
+[qa +0.4s] GET /customers/C0020/transactions
+
+            </system-out>
+        </testcase>
+    </testsuite>
+</testsuites>

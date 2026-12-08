@@ -1,0 +1,6 @@
+## F1 API process down (network interruption between web proxy and API)
+before: 200
+killed API pid 957 at 07:27:20
+during (web proxy): {"message":"test"} HTTP 502 in 0.280351s
+API restarted; health 200 after 1078 ms
+after (web proxy, same session cookie): 401

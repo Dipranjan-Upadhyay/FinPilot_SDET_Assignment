@@ -1,0 +1,12 @@
+== M2 mutated (apps/api/src/admin/admin.controller.ts)
+Terminated
+  mutated unit run 33 failed 0
+  mutated api run 5 failed 4
+     x API-AUTH-08 VIEWER is forbidden from /admin/imports (403)
+     x API-AUTH-08 VIEWER is forbidden from /admin/data-quality (403)
+     x API-AUTH-08 VIEWER is forbidden from /admin/imports/BATCH-INITIAL-SEED (403)
+     x API-AUTH-09 VIEWER cannot upload an import (403) and nothing is written
+== M  reverted unit run 33 failed 0
+  reverted api run 5 failed 0
+5 failed 0
+Terminated

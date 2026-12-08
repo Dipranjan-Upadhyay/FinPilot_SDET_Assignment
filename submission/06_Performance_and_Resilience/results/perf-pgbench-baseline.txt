@@ -1,0 +1,6 @@
+pg_portfolio  clients=5   latency average = 0.856 ms tps = 5841.723349 
+pg_tx         clients=5   latency average = 0.273 ms tps = 18312.359295 
+pg_portfolio  clients=10  latency average = 1.576 ms tps = 6343.700569 
+pg_tx         clients=10  latency average = 0.514 ms tps = 19442.872614 
+pg_portfolio  clients=20  latency average = 2.816 ms tps = 7103.255409 
+pg_tx         clients=20  latency average = 1.087 ms tps = 18404.721334 

@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="92" failures="2" errors="0" time="64.4518257">
+    <testsuite name="api/auth.test.ts" timestamp="2026-12-08T04:43:00.942Z" hostname="BabaD" tests="16" failures="0" errors="0" skipped="15" time="0.3102795">
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-01 valid viewer login returns JWT and role VIEWER" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-02 wrong password and unknown user give the same 401 (no user enumeration)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-03 empty body is a 400 validation error" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-04 protected route without token is 401" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-05 tampered signature is 401" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-06 token signed with a different secret is 401" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-07 alg=none token is rejected" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-08 VIEWER is forbidden from /admin/imports (403)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-08 VIEWER is forbidden from /admin/data-quality (403)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-08 VIEWER is forbidden from /admin/imports/BATCH-INITIAL-SEED (403)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-09 [INT] VIEWER cannot upload an import (403) and nothing is written" time="0.3088297">
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-10 ADMIN can read data-quality summary" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-11 /auth/me returns the caller identity" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-12 [RISK-OBS] token keeps working after logout (stateless JWT, no revocation)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-13 [DEF-009] liveness is served at GET /health as the developer brief specifies" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/auth.test.ts" name="Auth &amp; authorization &gt; API-AUTH-14 [DEF-015] login brute force is throttled after 10 failures (stricter login limit)" time="0">
+            <skipped/>
+        </testcase>
+    </testsuite>
+    <testsuite name="api/concurrency.test.ts" timestamp="2026-12-08T04:43:00.948Z" hostname="BabaD" tests="3" failures="0" errors="0" skipped="2" time="0.24055">
+        <testcase classname="api/concurrency.test.ts" name="Concurrency &gt; API-CON-01 [DEF-004] 10 parallel goal creates all succeed with unique ids" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/concurrency.test.ts" name="Concurrency &gt; API-CON-02 [DEF-007] 5 rounds x 3 parallel imports all succeed with distinct batch ids" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/concurrency.test.ts" name="Concurrency &gt; API-CON-03 [INT] same transaction id in 2 parallel imports is persisted exactly once" time="0.0866228">
+        </testcase>
+    </testsuite>
+    <testsuite name="api/customers.test.ts" timestamp="2026-12-08T04:43:00.949Z" hostname="BabaD" tests="14" failures="0" errors="0" skipped="14" time="0">
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-01 default page returns 20 rows and total 120 (customers.csv row count)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-02 walking every page yields 120 unique ids (no overlap/gap)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-03 invalid pagination limit=0 is 400" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-03 invalid pagination limit=101 is 400" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-03 invalid pagination page=0 is 400" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-03 invalid pagination page=-1 is 400" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-03 invalid pagination limit=abc is 400" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-04 limit=100 boundary is accepted" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-05 search by C0047 finds the customer" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-05 search by aditi.iyer47@example.test finds the customer" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-06 search by city returns only that city" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-07 SQL-meta search string is treated as data (no rows, no 500)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-08 unknown customer is 404 on profile, portfolio, goals, transactions" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/customers.test.ts" name="Customers, search &amp; pagination &gt; API-CUS-09 [DEF-011] % and _ in search are literal, not wildcards" time="0">
+            <skipped/>
+        </testcase>
+    </testsuite>
+    <testsuite name="api/finance.test.ts" timestamp="2026-12-08T04:43:00.951Z" hostname="BabaD" tests="16" failures="0" errors="0" skipped="14" time="62.9605503">
+        <testcase classname="api/finance.test.ts" name="Standalone fixture (brief §10, as of 2026-06-30) &gt; FIN-FX-01 AUM 3300, cost 3100, P&amp;L 200 (6.4516%)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Standalone fixture (brief §10, as of 2026-06-30) &gt; FIN-FX-02 allocation Equity 69.70 / Debt 27.27 / Cash 3.03 and sums to 100" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Standalone fixture (brief §10, as of 2026-06-30) &gt; FIN-FX-03 goals 25% overdue / 75% / 120% equal-date not overdue; aggregate 70% (ratio of sums)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Standalone fixture (brief §10, as of 2026-06-30) &gt; FIN-FX-04 edge: zero AUM gives no NaN/Infinity; duplicates counted once; invalid targets rejected" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-01 [DEF-001] customer totalAum within INR 0.01 of unrounded oracle" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-02 [DEF-001] customer totalCostBasis within INR 0.01" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-03 [DEF-001] customer totalUnrealisedPnl within INR 0.01" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-04 [INT] every position: marketValue = qty x price, P&amp;L = MV - cost (INR 0.01)" time="0.0014478">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-05 allocation weights sum to 100 ± 0.05 pp for every nonzero portfolio" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-06 [INT] allocation class weights match oracle within 0.01 pp" time="0.000735">
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-07 zero-AUM customers: no NaN/Infinity anywhere, AUM = 0" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-08 goal fundedPct = funded/target*100 within 0.01 pp for all goals" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Seeded customers: oracle vs API (all 120) &gt; FIN-API-09 goal isOverdue matches oracle rule at server as-of date" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Cash flow (settled BUY/SELL, future excluded) &gt; FIN-CF-01 monthly buy/sell match oracle inside the window the API applies (wall clock)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Cash flow (settled BUY/SELL, future excluded) &gt; FIN-CF-02 [DEF-006] window is the 12 months up to the data snapshot (2025-10..2026-09), not wall clock" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/finance.test.ts" name="Cash flow (settled BUY/SELL, future excluded) &gt; FIN-CF-03 no month in the API response lies after the data snapshot month" time="0">
+            <skipped/>
+        </testcase>
+    </testsuite>
+    <testsuite name="api/goals.test.ts" timestamp="2026-12-08T04:43:00.953Z" hostname="BabaD" tests="25" failures="0" errors="0" skipped="23" time="0.215166">
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-01 [INT] valid goal is created (201), persisted exactly as sent and readable in the list with funded% = 1.00" time="0.0632465">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-02 target date = today is accepted (boundary)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-03 target date = yesterday is rejected with 4xx and a message" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-04 overfunded goal is valid (brief §10) and reports &gt; 100%" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 target 0 is a 400 validation error" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 target negative is a 400 validation error" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 funded negative is a 400 validation error" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 name 2 chars is a 400 validation error" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 name 61 chars is a 400 validation error" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 name whitespace only is a 400 validation error" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 bad type is a 400 validation error" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 bad priority is a 400 validation error" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-05 date wrong format is a 400 validation error" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-06 name of exactly 3 and 60 characters is accepted" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-07 [DEF-005] impossible calendar date 2030-02-30 is a 400, not a 500" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-08 [DEF-005] target 0.001 (rounds to 0.00 in NUMERIC(18,2)) is a 400, not a 500" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-09 target with 2 decimals keeps exact value (no float drift)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-10 unknown customer is 404 and creates nothing" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal create - validation &amp; boundaries &gt; API-GOAL-11 unknown fields / mass assignment of goalId are ignored or rejected" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal update &gt; API-GOAL-12 [INT] partial PATCH changes only the given field, persists, and survives a fresh session read" time="0.0502519">
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal update &gt; API-GOAL-13 PATCH to a past date is rejected" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal update &gt; API-GOAL-14 seeded goal with a past date can still be edited if date is unchanged" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal update &gt; API-GOAL-15 PATCH unknown goal is 404" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal update &gt; API-GOAL-17 [OBS] numeric string target is coerced to a number (documented, not a defect)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/goals.test.ts" name="Goal update &gt; API-GOAL-16 PATCH with invalid value is 400 and leaves data unchanged" time="0">
+            <skipped/>
+        </testcase>
+    </testsuite>
+    <testsuite name="api/import.test.ts" timestamp="2026-12-08T04:43:00.957Z" hostname="BabaD" tests="18" failures="2" errors="0" skipped="13" time="0.7252799">
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-01 [INT] clean file: counts reconcile, rows are persisted and each has an audit row in its batch" time="0.2122567">
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-02 [INT] duplicate inside the file and vs existing DB rows are reported as duplicate and never stored twice" time="0.1398179">
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-03 unknown instrument and unknown account are rejected row-by-row" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-04 future-dated row is imported but flagged" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-05 negative FEE amount is normalised (documented rule) and stored non-negative" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-06 [DEF-003] negative quantity is rejected per row with a reason (no 500)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-06 [DEF-003] unknown transaction_type is rejected per row with a reason (no 500)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-06 [DEF-003] unknown status is rejected per row with a reason (no 500)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-06 [DEF-003] impossible date is rejected per row with a reason (no 500)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-06 [DEF-003] negative price is rejected per row with a reason (no 500)" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-13 [DEF-008] non-numeric amount is rejected and never stored as NaN" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-14 [DEF-008] no NaN amounts exist anywhere in the ledger" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-07 [DEF-002] [INT] import is atomic: a failing file leaves no transactions without audit rows" time="0.1482731">
+            <failure message="expected &apos;200&apos; to be &apos;0&apos; // Object.is equality" type="AssertionError">
+AssertionError: expected &apos;200&apos; to be &apos;0&apos; // Object.is equality
+
+Expected: &quot;0&quot;
+Received: &quot;200&quot;
+
+ ❯ api/import.test.ts:79:20
+            </failure>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-08 [DEF-002] [INT] a failed import is not recorded as COMPLETED" time="0.0797693">
+            <failure message="expected &apos;COMPLETED:0:0&apos; not to be &apos;COMPLETED:0:0&apos; // Object.is equality" type="AssertionError">
+AssertionError: expected &apos;COMPLETED:0:0&apos; not to be &apos;COMPLETED:0:0&apos; // Object.is equality
+ ❯ api/import.test.ts:86:20
+            </failure>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-09 non-CSV / empty / header-only files are 400" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-10 [DEF-010] missing required column is a 400 with a clear message" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-11 [INT] rejected rows are retrievable and exportable as CSV for the batch" time="0.0471347">
+        </testcase>
+        <testcase classname="api/import.test.ts" name="Admin CSV import &gt; API-IMP-12 import history lists the new batch" time="0">
+            <skipped/>
+        </testcase>
+    </testsuite>
+</testsuites>

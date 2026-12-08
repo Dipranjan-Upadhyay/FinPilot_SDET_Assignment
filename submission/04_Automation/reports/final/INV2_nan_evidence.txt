@@ -1,0 +1,25 @@
+### INV-2 evidence (clean seed via reset-db) 2026-12-05T08:20:06Z
+-- cashflow before:
+{"customerId":"C0002","months":[{"month":"2026-05","buyAmount":0,"sellAmount":25683.08,"netFlow":25683.08}]}
+-- import response:
+{'batchId': 'IMP-0002', 'fileName': 'inv2_nan.csv', 'totalRows': 2, 'imported': 2, 'futureDated': 0, 'duplicate': 0, 'rejected': 0, 'durationMs': 3, 'status': 'COMPLETED'}
+-- DB rows:
+ transaction_id | transaction_type | quantity |  price   | amount | status  
+----------------+------------------+----------+----------+--------+---------
+ INV2NAN1       | BUY              | 2.000000 | 100.0000 |    NaN | SETTLED
+ INV2OK01       | SELL             | 1.000000 | 200.0000 | 200.00 | SETTLED
+(2 rows)
+
+ customer_id |   month    | buy_total | sell_total | net_flow 
+-------------+------------+-----------+------------+----------
+ C0002       | 2026-05-01 |         0 |   25683.08 | 25683.08
+ C0002       | 2026-08-01 |       NaN |     200.00 |      NaN
+(2 rows)
+
+ ledger_sum_all_settled 
+------------------------
+                    NaN
+(1 row)
+
+-- cashflow after:
+{"customerId":"C0002","months":[{"month":"2026-05","buyAmount":0,"sellAmount":25683.08,"netFlow":25683.08},{"month":"2026-08","buyAmount":null,"sellAmount":200,"netFlow":null}]}

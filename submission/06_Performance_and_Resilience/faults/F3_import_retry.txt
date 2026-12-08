@@ -1,0 +1,9 @@
+## F3 recoverable import failure, then operator retries with the corrected file
+before: tx TF3*=0 batches=1
+attempt 1 (row 252 has quantity -1): {"statusCode":500,"message":"Internal server error"} HTTP 500
+after attempt 1: tx TF3*=200 audit rows=0
+  batch: IMP-0002 COMPLETED rows=251 imported=0 rejected=0
+attempt 2 (corrected file): {'batchId': 'IMP-0003', 'fileName': 'f3_fixed.csv', 'totalRows': 251, 'imported': 51, 'futureDated': 0, 'duplicate': 200, 'rejected': 0, 'durationMs': 49, 'status': 'COMPLETED'}
+after attempt 2: tx TF3*=251 (expected 251)
+  rows from the 1st (failed) batch with no audit trail: 200
+  import_batch_id distribution: IMP-0002:200, IMP-0003:51

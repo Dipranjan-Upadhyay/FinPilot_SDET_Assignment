@@ -1,0 +1,14 @@
+   id   |                                description                                 | violations 
+--------+----------------------------------------------------------------------------+------------
+ SQL-01 | Holdings: one row per (account, instrument, snapshot) — duplicates removed |          0
+ SQL-02 | Holdings reference existing account and instrument                         |          0
+ SQL-03 | All holdings share one snapshot date and price date (consistent snapshot)  |          0
+ SQL-04 | is_future flag equals (trade_date > snapshot reference date)               |          0
+ SQL-05 | Transactions before account open are flagged                               |          0
+ SQL-06 | Transactions on CLOSED accounts are flagged                                |          0
+ SQL-07 | Cash-event sign convention: no negative amounts stored                     |          0
+ SQL-08 | BUY/SELL amount = quantity x price (within INR 0.01)                       |          0
+ SQL-09 | Goals: target > 0 and funded >= 0                                          |          0
+ SQL-10 | Import batch counters equal import_rows outcome counts                     |          0
+ SQL-11 | Every imported/future row in import_rows exists in transactions            |          0
+

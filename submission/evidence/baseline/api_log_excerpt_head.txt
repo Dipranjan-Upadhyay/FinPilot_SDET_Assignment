@@ -1,0 +1,200 @@
+[06:46:22] [32mINFO[39m (957): [36mStarting Nest application...[39m
+    [35mcontext[39m: "NestFactory"
+[06:46:22] [32mINFO[39m (957): [36mConfigHostModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mThrottlerModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mConfigModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mLoggerModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mDatabaseModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mJwtModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mTransactionsModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mGoalsModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mCustomersModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mPortfolioModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mAuthModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mAppModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mAdminModule dependencies initialized[39m
+    [35mcontext[39m: "InstanceLoader"
+[06:46:22] [32mINFO[39m (957): [36mAppController {/api/v1}:[39m
+    [35mcontext[39m: "RoutesResolver"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/health, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mAuthController {/api/v1/auth}:[39m
+    [35mcontext[39m: "RoutesResolver"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/auth/login, POST} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/auth/logout, POST} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/auth/me, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mCustomersController {/api/v1/customers}:[39m
+    [35mcontext[39m: "RoutesResolver"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/customers, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/customers/:id, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mPortfolioController {/api/v1/customers}:[39m
+    [35mcontext[39m: "RoutesResolver"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/customers/:id/portfolio, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/customers/:id/cashflow, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mTransactionsController {/api/v1/customers}:[39m
+    [35mcontext[39m: "RoutesResolver"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/customers/:id/transactions, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mCustomerGoalsController {/api/v1/customers}:[39m
+    [35mcontext[39m: "RoutesResolver"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/customers/:id/goals, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/customers/:id/goals, POST} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mGoalsController {/api/v1/goals}:[39m
+    [35mcontext[39m: "RoutesResolver"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/goals/:goalId, PATCH} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/goals/:goalId, DELETE} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mAdminController {/api/v1/admin}:[39m
+    [35mcontext[39m: "RoutesResolver"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/admin/imports/transactions, POST} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/admin/imports, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/admin/imports/:batchId, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/admin/imports/:batchId/rejected, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/admin/imports/:batchId/rejected/csv, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mMapped {/api/v1/admin/data-quality, GET} route[39m
+    [35mcontext[39m: "RouterExplorer"
+[06:46:22] [32mINFO[39m (957): [36mNest application successfully started[39m
+    [35mcontext[39m: "NestApplication"
+[06:46:27] [32mINFO[39m (957): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 1,
+      "method": "POST",
+      "url": "/api/v1/auth/login",
+      "query": {},
+      "params": {
+        "splat": [
+          "auth",
+          "login"
+        ]
+      },
+      "headers": {
+        "host": "localhost:3001",
+        "user-agent": "curl/8.5.0",
+        "accept": "*/*",
+        "content-type": "application/json",
+        "content-length": "57"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 37172
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "access-control-allow-origin": "http://localhost:3000",
+        "vary": "Origin",
+        "access-control-allow-credentials": "true",
+        "access-control-expose-headers": "X-Correlation-Id",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "579",
+        "etag": "W/\"243-5IzH5nymdHuTlm47MKbACY4jjMY\""
+      }
+    }
+    [35mresponseTime[39m: 82
+[06:46:38] [32mINFO[39m (957): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 2,
+      "method": "POST",
+      "url": "/api/v1/auth/login",
+      "query": {},
+      "params": {
+        "splat": [
+          "auth",
+          "login"
+        ]
+      },
+      "headers": {
+        "host": "localhost:3001",
+        "user-agent": "curl/8.5.0",
+        "accept": "*/*",
+        "content-type": "application/json",
+        "content-length": "57"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 52810
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "access-control-allow-origin": "http://localhost:3000",
+        "vary": "Origin",
+        "access-control-allow-credentials": "true",
+        "access-control-expose-headers": "X-Correlation-Id",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "98",
+        "x-ratelimit-reset-global": "50",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "579",
+        "etag": "W/\"243-m8ZwiPM7A0VaZ0/TkQaFKs1K8t4\""
+      }
+    }
+    [35mresponseTime[39m: 57
+[06:46:38] [32mINFO[39m (957): [36mrequest completed[39m
+    [35mreq[39m: {
+      "id": 3,
+      "method": "GET",
+      "url": "/api/v1/customers?limit=2",
+      "query": {
+        "limit": "2"
+      },
+      "params": {
+        "splat": [
+          "customers"
+        ]
+      },
+      "headers": {
+        "host": "localhost:3001",
+        "user-agent": "curl/8.5.0",
+        "accept": "*/*",
+        "authorization": "[Redacted]"
+      },
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 52820
+    }
+    [35mres[39m: {
+      "statusCode": 200,
+      "headers": {
+        "x-powered-by": "Express",
+        "access-control-allow-origin": "http://localhost:3000",
+        "vary": "Origin",
+        "access-control-allow-credentials": "true",
+        "access-control-expose-headers": "X-Correlation-Id",
+        "x-ratelimit-limit-global": "100",
+        "x-ratelimit-remaining-global": "99",
+        "x-ratelimit-reset-global": "60",
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "511",
+        "etag": "W/\"1ff-FNgvXtWLH9GcFVGqen5A1WPqmDU\""

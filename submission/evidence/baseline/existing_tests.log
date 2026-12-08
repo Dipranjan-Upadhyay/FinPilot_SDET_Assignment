@@ -1,0 +1,15 @@
+Scope: 3 of 4 workspace projects
+apps/api test$ vitest run
+apps/web test$ vitest run
+apps/api test:  RUN  v4.1.12 /home/claude/work/repo/apps/api
+apps/web test:  RUN  v4.1.12 /home/claude/work/repo/apps/web
+apps/web test:  Test Files  8 passed (8)
+apps/web test:       Tests  103 passed (103)
+apps/web test:    Start at  06:45:55
+apps/web test:    Duration  1.39s (transform 273ms, setup 0ms, import 616ms, tests 69ms, environment 1ms)
+apps/web test: Done
+apps/api test:  Test Files  16 passed (16)
+apps/api test:       Tests  72 passed (72)
+apps/api test:    Start at  06:45:55
+apps/api test:    Duration  7.73s (transform 454ms, setup 0ms, import 6.01s, tests 321ms, environment 1ms)
+apps/api test: Done

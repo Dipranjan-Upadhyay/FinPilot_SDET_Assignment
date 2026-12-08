@@ -1,0 +1,582 @@
+{
+ "summary": {
+  "scenario": "steady",
+  "durationSec": "60",
+  "targetRps": "1.5",
+  "at": "2026-12-05T07:11:20.833Z",
+  "total": 90,
+  "statusCounts": {
+   "200": 90
+  },
+  "latencyMs200": {
+   "p50": 6.8,
+   "p95": 10.7,
+   "p99": 17.8,
+   "max": 17.8
+  },
+  "perEndpoint": {
+   "/customers": {
+    "n": 29,
+    "p95": 12.4,
+    "non200": 0
+   },
+   "/customers/:id/goals": {
+    "n": 23,
+    "p95": 8,
+    "non200": 0
+   },
+   "/customers/:id/transactions": {
+    "n": 23,
+    "p95": 8.5,
+    "non200": 0
+   },
+   "/customers/:id/portfolio": {
+    "n": 15,
+    "p95": 10.7,
+    "non200": 0
+   }
+  }
+ },
+ "samples": [
+  {
+   "t": 1796454620822,
+   "path": "/customers",
+   "status": 200,
+   "ms": 10.795422000000002
+  },
+  {
+   "t": 1796454621487,
+   "path": "/customers",
+   "status": 200,
+   "ms": 8.580111999999986
+  },
+  {
+   "t": 1796454622153,
+   "path": "/customers",
+   "status": 200,
+   "ms": 6.804104000000052
+  },
+  {
+   "t": 1796454622819,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 5.490778999999748
+  },
+  {
+   "t": 1796454623487,
+   "path": "/customers",
+   "status": 200,
+   "ms": 7.177408000000014
+  },
+  {
+   "t": 1796454624154,
+   "path": "/customers",
+   "status": 200,
+   "ms": 7.357418000000052
+  },
+  {
+   "t": 1796454624821,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 6.637392999999975
+  },
+  {
+   "t": 1796454625489,
+   "path": "/customers",
+   "status": 200,
+   "ms": 8.005264000000352
+  },
+  {
+   "t": 1796454626157,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 8.519076999999925
+  },
+  {
+   "t": 1796454626823,
+   "path": "/customers",
+   "status": 200,
+   "ms": 7.046265000000858
+  },
+  {
+   "t": 1796454627491,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 7.971867999999631
+  },
+  {
+   "t": 1796454628157,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 7.509055999999873
+  },
+  {
+   "t": 1796454628823,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 6.610491000000366
+  },
+  {
+   "t": 1796454629495,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 10.88451200000054
+  },
+  {
+   "t": 1796454630157,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 6.293063999999504
+  },
+  {
+   "t": 1796454630824,
+   "path": "/customers",
+   "status": 200,
+   "ms": 6.3990130000001955
+  },
+  {
+   "t": 1796454631491,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 7.013393999999607
+  },
+  {
+   "t": 1796454632158,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 7.040893000001233
+  },
+  {
+   "t": 1796454632824,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 5.261786000000939
+  },
+  {
+   "t": 1796454633492,
+   "path": "/customers",
+   "status": 200,
+   "ms": 6.9041030000007595
+  },
+  {
+   "t": 1796454634157,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 5.119268999998894
+  },
+  {
+   "t": 1796454634825,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 6.76003800000035
+  },
+  {
+   "t": 1796454635493,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 7.773443000000043
+  },
+  {
+   "t": 1796454636161,
+   "path": "/customers",
+   "status": 200,
+   "ms": 9.24119299999984
+  },
+  {
+   "t": 1796454636826,
+   "path": "/customers",
+   "status": 200,
+   "ms": 6.607283000001189
+  },
+  {
+   "t": 1796454637493,
+   "path": "/customers",
+   "status": 200,
+   "ms": 6.664828000000853
+  },
+  {
+   "t": 1796454638161,
+   "path": "/customers",
+   "status": 200,
+   "ms": 7.919204999998328
+  },
+  {
+   "t": 1796454638827,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 6.7932700000019395
+  },
+  {
+   "t": 1796454639494,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 6.384341000000859
+  },
+  {
+   "t": 1796454640161,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 6.305530000001454
+  },
+  {
+   "t": 1796454640828,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 7.37883100000181
+  },
+  {
+   "t": 1796454641494,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 6.525768999999855
+  },
+  {
+   "t": 1796454642163,
+   "path": "/customers",
+   "status": 200,
+   "ms": 8.417697999997472
+  },
+  {
+   "t": 1796454642827,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 4.981512999998813
+  },
+  {
+   "t": 1796454643497,
+   "path": "/customers",
+   "status": 200,
+   "ms": 7.604304000000411
+  },
+  {
+   "t": 1796454644162,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 5.969164999998611
+  },
+  {
+   "t": 1796454644829,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 6.5434170000007725
+  },
+  {
+   "t": 1796454645494,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 4.616687000001548
+  },
+  {
+   "t": 1796454646163,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 7.042025999999169
+  },
+  {
+   "t": 1796454646830,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 7.436524000000645
+  },
+  {
+   "t": 1796454647502,
+   "path": "/customers",
+   "status": 200,
+   "ms": 12.387464999999793
+  },
+  {
+   "t": 1796454648163,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 6.0847109999995155
+  },
+  {
+   "t": 1796454648833,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 8.142893000000186
+  },
+  {
+   "t": 1796454649498,
+   "path": "/customers",
+   "status": 200,
+   "ms": 7.3079929999985325
+  },
+  {
+   "t": 1796454650166,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 8.010243000000628
+  },
+  {
+   "t": 1796454650834,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 8.380902000000788
+  },
+  {
+   "t": 1796454651498,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 5.240593999998964
+  },
+  {
+   "t": 1796454652165,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 5.810594000002311
+  },
+  {
+   "t": 1796454652831,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 5.017401000000973
+  },
+  {
+   "t": 1796454653501,
+   "path": "/customers",
+   "status": 200,
+   "ms": 7.9872770000001765
+  },
+  {
+   "t": 1796454654167,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 6.981707000006281
+  },
+  {
+   "t": 1796454654835,
+   "path": "/customers",
+   "status": 200,
+   "ms": 17.759641999997257
+  },
+  {
+   "t": 1796454655503,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 9.24700799999846
+  },
+  {
+   "t": 1796454656166,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 5.573651000006066
+  },
+  {
+   "t": 1796454656835,
+   "path": "/customers",
+   "status": 200,
+   "ms": 7.790609999996377
+  },
+  {
+   "t": 1796454657501,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 7.133989000001748
+  },
+  {
+   "t": 1796454658167,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 6.375565000002098
+  },
+  {
+   "t": 1796454658832,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 5.145931999999448
+  },
+  {
+   "t": 1796454659499,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 5.078261000002385
+  },
+  {
+   "t": 1796454660166,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 4.682891999997082
+  },
+  {
+   "t": 1796454660834,
+   "path": "/customers",
+   "status": 200,
+   "ms": 7.710616000003938
+  },
+  {
+   "t": 1796454661500,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 6.864125000000058
+  },
+  {
+   "t": 1796454662164,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 3.8362339999948745
+  },
+  {
+   "t": 1796454662836,
+   "path": "/customers",
+   "status": 200,
+   "ms": 8.255553999995755
+  },
+  {
+   "t": 1796454663498,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 4.125063999999838
+  },
+  {
+   "t": 1796454664167,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 6.5796080000000075
+  },
+  {
+   "t": 1796454664833,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 5.004519000001892
+  },
+  {
+   "t": 1796454665498,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 4.2577519999977085
+  },
+  {
+   "t": 1796454666169,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 7.198861000004399
+  },
+  {
+   "t": 1796454666835,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 6.818497000000207
+  },
+  {
+   "t": 1796454667503,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 7.273677000004682
+  },
+  {
+   "t": 1796454668170,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 7.824749999999767
+  },
+  {
+   "t": 1796454668837,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 7.3465719999949215
+  },
+  {
+   "t": 1796454669502,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 6.001978999993298
+  },
+  {
+   "t": 1796454670169,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 6.551702000004298
+  },
+  {
+   "t": 1796454670836,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 6.3970010000048205
+  },
+  {
+   "t": 1796454671503,
+   "path": "/customers",
+   "status": 200,
+   "ms": 6.67558999999892
+  },
+  {
+   "t": 1796454672170,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 6.6389280000003055
+  },
+  {
+   "t": 1796454672837,
+   "path": "/customers",
+   "status": 200,
+   "ms": 6.5013509999989765
+  },
+  {
+   "t": 1796454673504,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 6.790562000001955
+  },
+  {
+   "t": 1796454674172,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 7.130135999999766
+  },
+  {
+   "t": 1796454674836,
+   "path": "/customers/:id/goals",
+   "status": 200,
+   "ms": 4.756271999998717
+  },
+  {
+   "t": 1796454675505,
+   "path": "/customers",
+   "status": 200,
+   "ms": 6.600474999999278
+  },
+  {
+   "t": 1796454676171,
+   "path": "/customers",
+   "status": 200,
+   "ms": 5.912121000001207
+  },
+  {
+   "t": 1796454676838,
+   "path": "/customers/:id/transactions",
+   "status": 200,
+   "ms": 5.987804000003962
+  },
+  {
+   "t": 1796454677505,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 6.398453000001609
+  },
+  {
+   "t": 1796454678176,
+   "path": "/customers/:id/portfolio",
+   "status": 200,
+   "ms": 10.653358000003209
+  },
+  {
+   "t": 1796454678841,
+   "path": "/customers",
+   "status": 200,
+   "ms": 8.658935999999812
+  },
+  {
+   "t": 1796454679506,
+   "path": "/customers",
+   "status": 200,
+   "ms": 7.123178000001644
+  },
+  {
+   "t": 1796454680173,
+   "path": "/customers",
+   "status": 200,
+   "ms": 6.3109350000013364
+  }
+ ]
+}

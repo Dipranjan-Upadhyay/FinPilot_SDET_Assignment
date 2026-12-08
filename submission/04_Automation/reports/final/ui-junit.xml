@@ -1,0 +1,223 @@
+<testsuites id="" name="" tests="12" failures="3" skipped="0" errors="0" time="86.19804100000002">
+<testsuite name="finpilot.spec.ts" timestamp="2026-12-05T08:13:32.420Z" hostname="" tests="12" failures="3" skipped="0" time="82.36" errors="0">
+<testcase name="UI-E2E-01 viewer logs in and lands on Customers" classname="finpilot.spec.ts" time="6.219">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-01-viewer-logs-in-and-lands-on-Customers/test-finished-1.png]]
+]]>
+</system-out>
+</testcase>
+<testcase name="UI-E2E-02 wrong password shows an error and stays on login" classname="finpilot.spec.ts" time="1.413">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-02-wrong-p-ae8bb-an-error-and-stays-on-login/test-finished-1.png]]
+]]>
+</system-out>
+</testcase>
+<testcase name="UI-E2E-03 protected page redirects to login when signed out" classname="finpilot.spec.ts" time="0.845">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-03-protect-8e7ad-ts-to-login-when-signed-out/test-finished-1.png]]
+]]>
+</system-out>
+</testcase>
+<testcase name="UI-E2E-04 session token is an httpOnly cookie and never in web storage" classname="finpilot.spec.ts" time="2.209">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-04-session-83e9c-ie-and-never-in-web-storage/test-finished-1.png]]
+]]>
+</system-out>
+</testcase>
+<testcase name="UI-E2E-05 search by customer id filters the list" classname="finpilot.spec.ts" time="3.195">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-05-search-by-customer-id-filters-the-list/test-finished-1.png]]
+]]>
+</system-out>
+</testcase>
+<testcase name="UI-E2E-06 [DEF-001] C0002 overview shows AUM equal to oracle (rounded once, for display)" classname="finpilot.spec.ts" time="18.186">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-06-DEF-001-0eea4-e-rounded-once-for-display-/test-failed-1.png]]
+
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-06-DEF-001-0eea4-e-rounded-once-for-display-/error-context.md]]
+
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-06-DEF-001-0eea4-e-rounded-once-for-display-/trace.zip]]
+]]>
+</system-out>
+<failure message="expect(locator).toContainText(expected) failed" type="expect.toContainText">
+<![CDATA[  finpilot.spec.ts:56:1 › UI-E2E-06 [DEF-001] C0002 overview shows AUM equal to oracle (rounded once, for display) 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('main')
+    Expected substring: "2,63,088.48"
+    Received string:    "Customers/Kabir SinghKabir SinghC0002KYC pendingAffluentDelhi, DLkabir.singh2@example.test+917302451431Customer since 31 Oct 2024OverviewPositionsTransactionsGoalsPortfolio value across 1 account₹2,63,088.49+₹27,329.10 (+11.6%)unrealised gain or loss on ₹2,35,759 investedEquity 76.5% · ₹2.01 LMutual fund 21.9% · ₹57,551Bond 1.6% · ₹4,344Equity 76.5%Mutual fund 21.9%Bond 1.6%Prices as of 18 Sep 2026Holdings snapshot 18 Sep 202643 days old. Values may have moved.Risk profile83Aggressive · score out of 100ConservativeModerateGrowthAggressiveInvestment horizon10 yearsLiquidity needHighAssessed5 Mar 2026Assessed over 6 months ago. Ask for a fresh assessment before advising.Allocation by asset classAllocation by asset classAsset classPositionsMarket valueWeightEquity3₹2,01,193.2876.5%Mutual fund4₹57,550.8121.9%Bond1₹4,344.401.6%AccountsAll positionsA00002BrokerageActiveNorthStar Securities, opened 27 Dec 2024₹2,63,088.49+₹27,329GoalsManage goalsPrimary Retirement19%Education: ₹4.10 L of ₹21.06 LLow priorityPrimary Retirement36%Emergency fund: ₹32.49 L of ₹91.10 LLow priorityNet cash flow by monthSettled buys and sells over trailing 12 monthsMay 2026: bought ₹0, sold ₹25,683, net +₹25,683MayUp to +₹25,683Sold more than boughtBought more than soldShow as a tableMonthBoughtSoldNet2026-05₹0₹25,683+₹25,683Recent transactionsSee all 16DateInstrumentTypeAmount22 Aug 2026EQ001Fee-₹7516 Jul 2026EQ032Dividend+₹3,18527 May 2026EQ021Dividend+₹2,90019 May 2026EQ011Sell+₹25,6838 Dec 2025BO002Buy-₹45,82928 Oct 2025MU014Buy-₹1749 Oct 2025BO003Sell+₹7,48310 Aug 2025RE002Buy-₹3,3865 Jul 2025MU007Buy-₹1,68828 Jun 2025EQ006Sell+₹14,1677 Jun 2025EQ025Sell+₹9,40425 Apr 2025ET009Buy-₹30,47817 Apr 2025EQ013Sell+₹1,17,9738 Mar 2025MU007Sell+₹8,7035 Feb 2025EQ022Buy-₹2,44115 Jan 2025EQ022Buy-₹3,948"
+    Timeout: 15000ms
+
+    Call log:
+      - Expect "toContainText" locator('main') with timeout 15000ms
+      - waiting for locator('main')
+        - locator resolved to <main class="main">…</main>
+        - unexpected value ""
+        29 × locator resolved to <main class="main">…</main>
+           - unexpected value "Customers/Kabir SinghKabir SinghC0002KYC pendingAffluentDelhi, DLkabir.singh2@example.test+917302451431Customer since 31 Oct 2024OverviewPositionsTransactionsGoalsPortfolio value across 1 account₹2,63,088.49+₹27,329.10 (+11.6%)unrealised gain or loss on ₹2,35,759 investedEquity 76.5% · ₹2.01 LMutual fund 21.9% · ₹57,551Bond 1.6% · ₹4,344Equity 76.5%Mutual fund 21.9%Bond 1.6%Prices as of 18 Sep 2026Holdings snapshot 18 Sep 202643 days old. Values may have moved.Risk profile83Aggressive · score out of 100ConservativeModerateGrowthAggressiveInvestment horizon10 yearsLiquidity needHighAssessed5 Mar 2026Assessed over 6 months ago. Ask for a fresh assessment before advising.Allocation by asset classAllocation by asset classAsset classPositionsMarket valueWeightEquity3₹2,01,193.2876.5%Mutual fund4₹57,550.8121.9%Bond1₹4,344.401.6%AccountsAll positionsA00002BrokerageActiveNorthStar Securities, opened 27 Dec 2024₹2,63,088.49+₹27,329GoalsManage goalsPrimary Retirement19%Education: ₹4.10 L of ₹21.06 LLow priorityPrimary Retirement36%Emergency fund: ₹32.49 L of ₹91.10 LLow priorityNet cash flow by monthSettled buys and sells over trailing 12 monthsMay 2026: bought ₹0, sold ₹25,683, net +₹25,683MayUp to +₹25,683Sold more than boughtBought more than soldShow as a tableMonthBoughtSoldNet2026-05₹0₹25,683+₹25,683Recent transactionsSee all 16DateInstrumentTypeAmount22 Aug 2026EQ001Fee-₹7516 Jul 2026EQ032Dividend+₹3,18527 May 2026EQ021Dividend+₹2,90019 May 2026EQ011Sell+₹25,6838 Dec 2025BO002Buy-₹45,82928 Oct 2025MU014Buy-₹1749 Oct 2025BO003Sell+₹7,48310 Aug 2025RE002Buy-₹3,3865 Jul 2025MU007Buy-₹1,68828 Jun 2025EQ006Sell+₹14,1677 Jun 2025EQ025Sell+₹9,40425 Apr 2025ET009Buy-₹30,47817 Apr 2025EQ013Sell+₹1,17,9738 Mar 2025MU007Sell+₹8,7035 Feb 2025EQ022Buy-₹2,44115 Jan 2025EQ022Buy-₹3,948"
+
+
+      58 |   await page.goto('/customers/C0002');
+      59 |   const expected = inrText(oracle.C0002.portfolio.total_mv);       // 2,63,088.48
+    > 60 |   await expect(page.locator('main')).toContainText(expected);
+         |                                      ^
+      61 | });
+      62 |
+      63 | test('UI-E2E-07 C0002 goals page lists both seeded goals with funded %', async ({ page }) => {
+        at /home/claude/work/repo/qa/ui/finpilot.spec.ts:60:38
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/ui-artifacts/finpilot-UI-E2E-06-DEF-001-0eea4-e-rounded-once-for-display-/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/ui-artifacts/finpilot-UI-E2E-06-DEF-001-0eea4-e-rounded-once-for-display-/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/ui-artifacts/finpilot-UI-E2E-06-DEF-001-0eea4-e-rounded-once-for-display-/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/ui-artifacts/finpilot-UI-E2E-06-DEF-001-0eea4-e-rounded-once-for-display-/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+]]>
+</failure>
+</testcase>
+<testcase name="UI-E2E-07 C0002 goals page lists both seeded goals with funded %" classname="finpilot.spec.ts" time="3.256">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-07-C0002-g-63ab3-h-seeded-goals-with-funded-/test-finished-1.png]]
+]]>
+</system-out>
+</testcase>
+<testcase name="UI-E2E-08 [DEF-012] overfunded goal can be created from the UI (brief §10)" classname="finpilot.spec.ts" time="18.266">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-08-DEF-012-667d5-ated-from-the-UI-brief-§10-/test-failed-1.png]]
+
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-08-DEF-012-667d5-ated-from-the-UI-brief-§10-/error-context.md]]
+
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-08-DEF-012-667d5-ated-from-the-UI-brief-§10-/trace.zip]]
+]]>
+</system-out>
+<failure message="expect(locator).toHaveCount(expected) failed" type="expect.toHaveCount">
+<![CDATA[  finpilot.spec.ts:70:1 › UI-E2E-08 [DEF-012] overfunded goal can be created from the UI (brief §10) 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByText('Funded amount can\'t be more than the target.')
+    Expected: 0
+    Received: 1
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveCount" getByText('Funded amount can\'t be more than the target.') with timeout 15000ms
+      - waiting for getByText('Funded amount can\'t be more than the target.')
+        34 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      78 |   await page.getByLabel('Target date').fill('2030-01-01');
+      79 |   await page.getByRole('button', { name: 'Create goal' }).click();
+    > 80 |   await expect(page.getByText("Funded amount can't be more than the target.")).toHaveCount(0);
+         |                                                                                ^
+      81 | });
+      82 |
+      83 | test('UI-E2E-09 [DEF-013] a date the API rejects (yesterday) is blocked in the form, not after submit', async ({ page }) => {
+        at /home/claude/work/repo/qa/ui/finpilot.spec.ts:80:80
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/ui-artifacts/finpilot-UI-E2E-08-DEF-012-667d5-ated-from-the-UI-brief-§10-/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/ui-artifacts/finpilot-UI-E2E-08-DEF-012-667d5-ated-from-the-UI-brief-§10-/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/ui-artifacts/finpilot-UI-E2E-08-DEF-012-667d5-ated-from-the-UI-brief-§10-/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/ui-artifacts/finpilot-UI-E2E-08-DEF-012-667d5-ated-from-the-UI-brief-§10-/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+]]>
+</failure>
+</testcase>
+<testcase name="UI-E2E-09 [DEF-013] a date the API rejects (yesterday) is blocked in the form, not after submit" classname="finpilot.spec.ts" time="18.978">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-09-DEF-013-62eee-n-the-form-not-after-submit/test-failed-1.png]]
+
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-09-DEF-013-62eee-n-the-form-not-after-submit/error-context.md]]
+
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-09-DEF-013-62eee-n-the-form-not-after-submit/trace.zip]]
+]]>
+</system-out>
+<failure message="expect(locator).toBeVisible() failed" type="expect.toBeVisible">
+<![CDATA[  finpilot.spec.ts:83:1 › UI-E2E-09 [DEF-013] a date the API rejects (yesterday) is blocked in the form, not after submit 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('The target date can\'t be in the past. Pick today or later.')
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('The target date can\'t be in the past. Pick today or later.') with timeout 15000ms
+      - waiting for getByText('The target date can\'t be in the past. Pick today or later.')
+
+
+      91 |   await page.getByLabel('Target date').fill(y);
+      92 |   await page.getByRole('button', { name: 'Create goal' }).click();
+    > 93 |   await expect(page.getByText("The target date can't be in the past. Pick today or later.")).toBeVisible();
+         |                                                                                              ^
+      94 | });
+      95 |
+      96 | test('UI-E2E-10 viewer sees no admin navigation and admin pages do not render data', async ({ page }) => {
+        at /home/claude/work/repo/qa/ui/finpilot.spec.ts:93:94
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../reports/ui-artifacts/finpilot-UI-E2E-09-DEF-013-62eee-n-the-form-not-after-submit/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../reports/ui-artifacts/finpilot-UI-E2E-09-DEF-013-62eee-n-the-form-not-after-submit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../reports/ui-artifacts/finpilot-UI-E2E-09-DEF-013-62eee-n-the-form-not-after-submit/trace.zip
+    Usage:
+
+        npx playwright show-trace ../reports/ui-artifacts/finpilot-UI-E2E-09-DEF-013-62eee-n-the-form-not-after-submit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+]]>
+</failure>
+</testcase>
+<testcase name="UI-E2E-10 viewer sees no admin navigation and admin pages do not render data" classname="finpilot.spec.ts" time="3.312">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-10-viewer--6ae58-in-pages-do-not-render-data/test-finished-1.png]]
+]]>
+</system-out>
+</testcase>
+<testcase name="UI-E2E-11 admin uploads a CSV and sees reconciled counts" classname="finpilot.spec.ts" time="3.493">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-11-admin-u-409d4--and-sees-reconciled-counts/test-finished-1.png]]
+]]>
+</system-out>
+</testcase>
+<testcase name="UI-E2E-12 sign out ends the session" classname="finpilot.spec.ts" time="2.988">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|ui-artifacts/finpilot-UI-E2E-12-sign-out-ends-the-session/test-finished-1.png]]
+]]>
+</system-out>
+</testcase>
+</testsuite>
+</testsuites>

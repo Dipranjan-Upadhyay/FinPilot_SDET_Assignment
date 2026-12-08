@@ -1,0 +1,25 @@
+== baseline  2026-12-05T07:21:32Z
+tx_rows|4552
+cashflow_view_exec_ms 0.144
+cashflow_view_exec_ms 0.147
+cashflow_view_exec_ms 0.117
+ledger_agg_exec_ms 1.691
+ledger_agg_exec_ms 1.711
+ledger_agg_exec_ms 1.731
+api_tx_C0002 n=40 p50_ms=2.8 p95_ms=5.5
+api_tx_C0002_total 16
+/bin/bash: line 44: /usr/bin/time: No such file or directory
+HTTP 201 client_wall_s=5.536614
+{'batchId': 'IMP-0002', 'fileName': 'scale_9x.csv', 'totalRows': 40986, 'imported': 40968, 'futureDated': 9, 'duplicate': 9, 'rejected': 9, 'durationMs': 5211, 'status': 'COMPLETED'}
+expected from generator (9x source anomalies): duplicates=9 (in-file) + 0, rejected invalid FK=9, futureDated=9
+== scale_10x  2026-12-05T07:22:45Z
+tx_rows|45520
+cashflow_view_exec_ms 0.358
+cashflow_view_exec_ms 0.232
+cashflow_view_exec_ms 0.342
+ledger_agg_exec_ms 15.858
+ledger_agg_exec_ms 25.43
+ledger_agg_exec_ms 22.192
+api_tx_C0002 n=40 p50_ms=4.8 p95_ms=7.8
+api_tx_C0002_total 160
+tx_rows_after_reset|4552

@@ -1,0 +1,2864 @@
+From e430fff980bab79d3373e9029c6285caa1dccfb7 Mon Sep 17 00:00:00 2001
+From: Dipranjan Upadhyay <medipranjan@gmail.com>
+Date: Tue, 8 Dec 2026 01:07:45 +0530
+Subject: [PATCH 09/12] qa: TestNG-style suite orchestrator (qa/framework) and
+ page-object Playwright suite
+
+qa/framework: one command runs the whole qualification pipeline in dependency order -
+preflight, install, static checks, unit, DB reset/seed, API and web start-up, smoke,
+oracle, SQL assertions, API gate, UI gate, [DEF-xxx] reproductions, steady load, then
+teardown and log collection. node qa/framework/run.ts --mode docker|local|external.
+
+- BaseSuite: steps with dependsOn (failed dependency -> SKIPPED), groups, retries with
+  backoff and a beforeRetry hook (fresh DB, throttle cooldown), per-attempt timeouts that
+  kill the process tree, alwaysRun, report-only steps (failsBuild: false), teardown in
+  reverse order; JUnit + summary.json. 17 node:test unit tests (npm run test:framework).
+- Services are identity-checked before use: a foreign app on the port fails fast, and a
+  FinPilot server the suite did not start is reused only with QA_REUSE_RUNNING=1.
+- --headed / --slowmo to watch the Playwright run.
+
+qa/ui: finpilot.spec.ts split into page objects (pages/), an extended `test` fixture that
+injects them (fixtures/), test data (data/) and specs per feature (specs/). Same 12
+tests, same titles, unchanged assertions. Per-run report suffix so the gate and
+known-defect runs no longer overwrite each other's JUnit/HTML.
+
+Windows: python3 is only the Store stub (use `python`, QA_PYTHON overrides); psql URL
+passed with -d after the options (Windows psql does not permute arguments).
+
+Verified locally (Windows, PostgreSQL 16, Node 24): framework 17/17, API gate 71/71
+(21 [DEF] skipped), UI gate 9/9, the 3 UI [DEF] reproductions fail as before.
+---
+ README.md                                |  10 +
+ pnpm-lock.yaml                           |   3 +
+ qa/api/import.test.ts                    |   5 +-
+ qa/framework/README.md                   | 154 +++++++++++
+ qa/framework/__tests__/BaseSuite.test.ts | 217 +++++++++++++++
+ qa/framework/config.ts                   | 125 +++++++++
+ qa/framework/core/BaseSuite.ts           | 328 +++++++++++++++++++++++
+ qa/framework/core/reporter.ts            |  32 +++
+ qa/framework/core/shell.ts               | 213 +++++++++++++++
+ qa/framework/core/types.ts               | 117 ++++++++
+ qa/framework/modules/database.ts         |  75 ++++++
+ qa/framework/modules/docker.ts           |  32 +++
+ qa/framework/modules/environment.ts      |  74 +++++
+ qa/framework/modules/runners.ts          | 130 +++++++++
+ qa/framework/modules/services.ts         | 113 ++++++++
+ qa/framework/run.ts                      |  90 +++++++
+ qa/framework/suites/FinPilotSuite.ts     | 209 +++++++++++++++
+ qa/lib/oracle.ts                         |   6 +-
+ qa/package.json                          |  11 +-
+ qa/playwright.config.ts                  |  22 +-
+ qa/tsconfig.json                         |  20 ++
+ qa/ui/data/goals.ts                      |  19 ++
+ qa/ui/data/imports.ts                    |  13 +
+ qa/ui/data/oracle.ts                     |  28 ++
+ qa/ui/data/users.ts                      |  14 +
+ qa/ui/finpilot.spec.ts                   | 126 ---------
+ qa/ui/fixtures/test.ts                   |  31 +++
+ qa/ui/pages/AdminImportsPage.ts          |  19 ++
+ qa/ui/pages/BasePage.ts                  |  38 +++
+ qa/ui/pages/CustomerOverviewPage.ts      |  13 +
+ qa/ui/pages/CustomersPage.ts             |  21 ++
+ qa/ui/pages/GoalsPage.ts                 |  42 +++
+ qa/ui/pages/LoginPage.ts                 |  32 +++
+ qa/ui/specs/admin-imports.spec.ts        |  23 ++
+ qa/ui/specs/auth.spec.ts                 |  35 +++
+ qa/ui/specs/customers.spec.ts            |   9 +
+ qa/ui/specs/goals.spec.ts                |  24 ++
+ qa/ui/specs/portfolio.spec.ts            |  10 +
+ 38 files changed, 2348 insertions(+), 135 deletions(-)
+ create mode 100644 qa/framework/README.md
+ create mode 100644 qa/framework/__tests__/BaseSuite.test.ts
+ create mode 100644 qa/framework/config.ts
+ create mode 100644 qa/framework/core/BaseSuite.ts
+ create mode 100644 qa/framework/core/reporter.ts
+ create mode 100644 qa/framework/core/shell.ts
+ create mode 100644 qa/framework/core/types.ts
+ create mode 100644 qa/framework/modules/database.ts
+ create mode 100644 qa/framework/modules/docker.ts
+ create mode 100644 qa/framework/modules/environment.ts
+ create mode 100644 qa/framework/modules/runners.ts
+ create mode 100644 qa/framework/modules/services.ts
+ create mode 100644 qa/framework/run.ts
+ create mode 100644 qa/framework/suites/FinPilotSuite.ts
+ create mode 100644 qa/tsconfig.json
+ create mode 100644 qa/ui/data/goals.ts
+ create mode 100644 qa/ui/data/imports.ts
+ create mode 100644 qa/ui/data/oracle.ts
+ create mode 100644 qa/ui/data/users.ts
+ delete mode 100644 qa/ui/finpilot.spec.ts
+ create mode 100644 qa/ui/fixtures/test.ts
+ create mode 100644 qa/ui/pages/AdminImportsPage.ts
+ create mode 100644 qa/ui/pages/BasePage.ts
+ create mode 100644 qa/ui/pages/CustomerOverviewPage.ts
+ create mode 100644 qa/ui/pages/CustomersPage.ts
+ create mode 100644 qa/ui/pages/GoalsPage.ts
+ create mode 100644 qa/ui/pages/LoginPage.ts
+ create mode 100644 qa/ui/specs/admin-imports.spec.ts
+ create mode 100644 qa/ui/specs/auth.spec.ts
+ create mode 100644 qa/ui/specs/customers.spec.ts
+ create mode 100644 qa/ui/specs/goals.spec.ts
+ create mode 100644 qa/ui/specs/portfolio.spec.ts
+
+diff --git a/README.md b/README.md
+index da0b34f..6c6c775 100644
+--- a/README.md
++++ b/README.md
+@@ -214,6 +214,16 @@ docker compose down
+ docker compose down -v
+ ```
+ 
++### Running the Whole QA Suite with One Command
++
++[`qa/framework`](qa/framework/README.md) runs every QA stage as one dependent, sequential suite (TestNG-style `dependsOn`, groups, retries, timeouts, teardown). The stages are: host the stack (Docker or local), reset/migrate/seed, lint/types, unit, API, SQL, oracle, Playwright UI (page-object model), performance and log collection. It needs Node >= 22.18 and no build step:
++
++```bash
++node qa/framework/run.ts --list           # show the step plan
++node qa/framework/run.ts                  # full run, stack in Docker Compose
++node qa/framework/run.ts --mode local --group gate
++```
++
+ ### Running the QA Suite in Docker
+ 
+ The QA suite has its own image ([`qa/Dockerfile`](qa/Dockerfile)). It bundles Node 22, pnpm, Python 3, `psql` and Playwright Chromium, so a fresh clone needs only Docker. It runs the same steps as [`.github/workflows/qa.yml`](.github/workflows/qa.yml) against the `postgres`, `api` and `web` containers. The `qa` service is behind a Compose profile, so a plain `docker compose up` does not start it.
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 9c06a27..41e7811 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -271,6 +271,9 @@ importers:
+       '@playwright/test':
+         specifier: 1.63.0
+         version: 1.63.0
++      '@types/node':
++        specifier: ^24.0.0
++        version: 24.19.2
+       vitest:
+         specifier: ^4.1.0
+         version: 4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(vite@8.3.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.2))
+diff --git a/qa/api/import.test.ts b/qa/api/import.test.ts
+index 17b51ec..f6f855e 100644
+--- a/qa/api/import.test.ts
++++ b/qa/api/import.test.ts
+@@ -3,9 +3,12 @@ import { call, login, csvFile, HEADER, uid } from '../lib/http';
+ import { execFileSync } from 'node:child_process';
+ import { logStep } from '../lib/log';
+ 
++// Options first and the URL via -d: Windows psql does not permute arguments, so anything after a
++// positional URL is ignored ("extra command-line argument ignored") and the query silently never runs.
+ const sql = (q: string) => {
+   logStep(`sql: ${q}`);
+-  return execFileSync('psql', ['-d', process.env.DATABASE_URL ?? 'postgresql://finpilot:finpilot@localhost:5432/finpilot', '-tAc', q]).toString().trim();
++  return execFileSync('psql', ['-X', '-tAc', q, '-d', process.env.DATABASE_URL ?? 'postgresql://finpilot:finpilot@localhost:5432/finpilot'])
++    .toString().trim();
+ };
+ let t: string;
+ const upload = (name: string, body: string) => {
+diff --git a/qa/framework/README.md b/qa/framework/README.md
+new file mode 100644
+index 0000000..313dee3
+--- /dev/null
++++ b/qa/framework/README.md
+@@ -0,0 +1,154 @@
++# QA orchestration framework
++
++One command runs the whole FinPilot qualification as a dependent, sequential suite. It covers
++hosting (Docker or local processes), DB reset/migrate/seed, lint/types, unit, API, SQL, the
++finance oracle, Playwright UI, performance and evidence collection. It replaces running
++`docker-qa.sh`, `ci-local.sh` and `reset-db.sh` by hand. Those scripts still work.
++
++The model is a TestNG `<suite>`:
++
++| TestNG                        | Here                                            |
++| ----------------------------- | ----------------------------------------------- |
++| `@Test` method                | `this.step(name, fn, options)`                  |
++| `dependsOnMethods`            | `dependsOn: ['db:reset']` (failed dep → SKIPPED) |
++| `alwaysRun = true`            | `alwaysRun: true`                               |
++| `groups`                      | `groups: ['gate']`, selected with `--group`     |
++| `enabled = false`             | `enabled: false`                                |
++| `IRetryAnalyzer`              | `retries`, `retryDelayMs` (exponential), `beforeRetry` |
++| `timeOut`                     | `timeoutMs` (kills the step's process tree)     |
++| `ITestContext` attributes     | `ctx.state` (shared `Map`)                      |
++| `@AfterSuite`                 | `ctx.onTeardown(...)` (reverse order, always runs) |
++
++It also has `failsBuild: false` for **report-only** steps. The `[DEF-xxx]` reproductions use it:
++they are expected to fail while the defects are open, so they are recorded but do not fail the
++exit code.
++
++## Requirements
++
++Node **>= 22.18** runs the TypeScript directly, with no build step and no extra dependency. You
++also need pnpm 11, bash and Python 3. Add Docker for `--mode docker`, or psql / Docker for the SQL
++steps. On Windows, run it from Git Bash. If `bash` resolves to WSL instead, set
++`QA_BASH="C:/Program Files/Git/bin/bash.exe"`, and set `QA_PYTHON=python` if `python3` is not on PATH.
++
++## Run
++
++```bash
++# from the repo root
++node qa/framework/run.ts --list                    # print the step plan, run nothing
++node qa/framework/run.ts                           # everything, stack in Docker Compose
++node qa/framework/run.ts --mode local              # postgres via Docker (or host), API + web started by the suite
++node qa/framework/run.ts --mode external           # stack already running (QA_API_URL / QA_WEB_URL)
++node qa/framework/run.ts --group gate              # PR gate only (+ dependencies)
++node qa/framework/run.ts --group ui --keep-up      # UI suite, leave the stack running afterwards
++node qa/framework/run.ts --group ui --headed --slowmo 500   # watch the browser run the UI tests
++node qa/framework/run.ts --only db:sql-assertions  # one step and what it depends on
++node qa/framework/run.ts --skip perf:steady --retries 2 --fail-fast --no-install
++
++# same via the package scripts
++pnpm --filter @finpilot/qa suite -- --mode local
++pnpm --filter @finpilot/qa suite:gate
++pnpm --filter @finpilot/qa test:framework           # self-tests of the engine (no stack needed)
++```
++
++Exit code: `0` when every build-failing step passed, `1` otherwise, `2` on a usage error.
++Reports land in `qa/reports/orchestrator/`:
++
++- `summary.json`: every step, its status, attempts and skip reasons.
++- `junit.xml`: one test case per step, with attempt history on failure.
++- `environment.json`: git SHA, OS, tool versions, URLs and time zone (the baseline manifest).
++- `sql-assertions.json`
++- `logs/<step>.log`, plus `api-server.log`, `web-server.log` and `docker-compose.log`.
++
++The underlying tools still write their own reports to `qa/reports/`, as before (Vitest JUnit/JSON,
++the Playwright HTML report and traces, perf raw JSON).
++
++## Steps (`--list`)
++
++```
++env:preflight → deps:install → build:shared → static:lint | static:type-check | unit:api | unit:web
++env:preflight → infra:up → db:reset → api:start → smoke
++db:reset → api:e2e-existing | db:sql-assertions;  env:preflight → finance:oracle
++smoke + unit:api + api:e2e-existing + db:sql-assertions + finance:oracle → api:gate
++api:gate → db:reset:defects → api:known-defects                 (report-only)
++api:start → web:start + db:reset:ui → ui:gate → ui:known-defects (report-only)
++smoke → perf:steady                                              (report-only)
++diagnostics:collect                                              (alwaysRun)
++```
++
++### Retry policy
++
++- **Infrastructure steps** (`infra:up`, `db:reset`, `api:start`, `web:start`, `smoke`) retry 2–3 times with backoff.
++- **Gate test suites** retry once, after `beforeRetry` resets the database and waits out the API rate-limit window. A retry never sees the previous attempt's writes.
++- **UI retries** re-run only the tests that failed (`playwright test --last-failed`).
++- **Known-defect and report-only steps** are not retried: they fail deterministically while the defect is open.
++
++Every attempt is in the reports. A step that passed on attempt 2 is flagged ("2 attempts") rather
++than shown as a clean pass, so flakiness stays visible.
++
++## Build your own suite from the base class
++
++```ts
++import { BaseSuite } from '../core/BaseSuite.ts';
++import { run, waitForHttp } from '../core/shell.ts';
++
++export class NightlySuite extends BaseSuite {
++  readonly name = 'nightly';
++
++  protected define() {
++    this.step('stack:up', (ctx) => run('docker compose up -d --wait', { signal: ctx.signal, logFile: ctx.logFile }), {
++      retries: 2, retryDelayMs: 5_000,
++    });
++    this.step('api:ready', (ctx) => waitForHttp('http://localhost:3001/api/v1/health', { signal: ctx.signal }), {
++      dependsOn: ['stack:up'],
++    });
++    this.step('api:tests', (ctx) => run('pnpm --filter @finpilot/qa test:api', { signal: ctx.signal }), {
++      dependsOn: ['api:ready'], groups: ['api'], retries: 1,
++      beforeRetry: (ctx) => run('bash qa/scripts/reset-db.sh', { signal: ctx.signal }).then(() => undefined),
++    });
++    this.step('logs', (ctx) => run(`docker compose logs > ${ctx.reportsDir}/stack.log`), { alwaysRun: true, failsBuild: false });
++  }
++}
++
++const result = await new NightlySuite({ reportsDir: 'reports/nightly' }).run({ groups: ['api'] });
++process.exitCode = result.success ? 0 : 1;
++```
++
++The reusable modules in `modules/` (`DockerCompose`, `Database`, `AppServices`, `Runners`,
++`preflight`) are what `FinPilotSuite` is built from. Use them in new suites instead of shelling
++out by hand.
++
++## Layout
++
++```
++qa/framework/
++  core/        BaseSuite (engine), shell (processes, health polling), reporter (JSON/JUnit), types
++  modules/     environment (preflight + manifest), docker, database, services (host API/web), runners
++  suites/      FinPilotSuite - the qualification run
++  config.ts    defaults <- .env <- environment <- CLI
++  run.ts       CLI
++  __tests__/   engine self-tests (node --test)
++qa/ui/                       Playwright, page-object model
++  pages/       BasePage, LoginPage, CustomersPage, CustomerOverviewPage, GoalsPage, AdminImportsPage
++  fixtures/    test.ts - `test` extended with page objects and signIn(role)
++  data/        users, goal inputs, import CSV builders, oracle (expected values from seed CSVs)
++  specs/       auth, customers, portfolio, goals, admin-imports (UI-E2E-01..12, titles unchanged)
++```
++
++Page objects expose locators and user actions. Assertions stay in the specs, so each test still
++reads as its requirement.
++
++## Configuration (environment or `.env`)
++
++| Variable | Default | Purpose |
++| --- | --- | --- |
++| `QA_MODE` | `docker` | `docker` / `local` / `external` |
++| `QA_API_URL`, `QA_WEB_URL` | `http://localhost:3001/api/v1`, `http://localhost:3000` | system under test |
++| `DATABASE_URL` | `postgresql://finpilot:finpilot@localhost:5432/finpilot` | local DB (reset is destructive) |
++| `QA_LOCAL_PG` | – | `host` = local mode uses a host PostgreSQL instead of the postgres container |
++| `QA_WEB_CMD` | `pnpm --filter @finpilot/web dev` | how local mode starts the web app |
++| `QA_THROTTLE_COOLDOWN` | `61` | seconds to let the API's 100 req/min window reset before big API suites |
++| `QA_PERF_DURATION`, `QA_PERF_RPS` | `60`, `1.5` | perf:steady workload |
++| `QA_PERF_MAX_ERROR_PCT`, `QA_PERF_MAX_P95_MS` | `1`, `500` | perf thresholds (laptop evidence, never an SLA) |
++| `QA_PYTHON`, `QA_BASH` | `python3` (`python` on Windows), `bash` | interpreters |
++| `QA_INSTALL=0`, `QA_KEEP_UP=1` | – | same as `--no-install`, `--keep-up` |
++| `QA_REUSE_RUNNING=1` | – | local mode: reuse a FinPilot API/web already running on the port (off by default: it may run other code than this checkout) |
+diff --git a/qa/framework/__tests__/BaseSuite.test.ts b/qa/framework/__tests__/BaseSuite.test.ts
+new file mode 100644
+index 0000000..29ac577
+--- /dev/null
++++ b/qa/framework/__tests__/BaseSuite.test.ts
+@@ -0,0 +1,217 @@
++// Self-tests of the orchestration engine. No stack needed: `node --test qa/framework/__tests__/`
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { BaseSuite, type SuiteSettings } from '../core/BaseSuite.ts';
++import { toJUnit } from '../core/reporter.ts';
++import { exec, run, startService, CommandError } from '../core/shell.ts';
++import { parseDotEnv } from '../config.ts';
++import { parseAssertionRows } from '../modules/database.ts';
++import type { StepFn, StepOptions } from '../core/types.ts';
++
++type Def = [name: string, fn: StepFn, opts?: StepOptions];
++
++/** A suite built from a list of step definitions, recording the order steps actually ran in. */
++class TestSuite extends BaseSuite {
++  readonly name = 'self-test';
++  readonly ran: string[] = [];
++  private readonly defs: Def[];
++  constructor(defs: Def[], settings: Partial<SuiteSettings> = {}) {
++    super({ reportsDir: fs.mkdtempSync(path.join(os.tmpdir(), 'qa-suite-')), defaultRetryDelayMs: 1, ...settings });
++    this.defs = defs;
++  }
++  protected define() {
++    for (const [name, fn, opts] of this.defs) {
++      this.step(name, async (ctx) => { this.ran.push(name); await fn(ctx); }, opts);
++    }
++  }
++}
++
++const ok: StepFn = () => {};
++const boom: StepFn = () => { throw new Error('boom'); };
++const quiet = () => { const l = console.log, w = console.warn, e = console.error;
++  console.log = console.warn = console.error = () => {}; return () => { console.log = l; console.warn = w; console.error = e; }; };
++async function runQuiet(s: TestSuite, filter = {}) { const restore = quiet(); try { return await s.run(filter); } finally { restore(); } }
++const status = (r: Awaited<ReturnType<TestSuite['run']>>) => Object.fromEntries(r.steps.map((s) => [s.name, s.status]));
++
++test('runs steps in dependency order; ties keep registration order', async () => {
++  const s = new TestSuite([
++    ['c', ok, { dependsOn: ['b'] }],
++    ['a', ok],
++    ['b', ok, { dependsOn: ['a'] }],
++    ['d', ok],
++  ]);
++  const r = await runQuiet(s);
++  assert.deepEqual(s.ran, ['a', 'b', 'c', 'd']);
++  assert.equal(r.success, true);
++  assert.equal(r.passed, 4);
++});
++
++test('a failed dependency skips its dependants (transitively); independent steps still run', async () => {
++  const s = new TestSuite([
++    ['setup', boom, { retries: 0 }],
++    ['needs-setup', ok, { dependsOn: ['setup'] }],
++    ['needs-needs-setup', ok, { dependsOn: ['needs-setup'] }],
++    ['independent', ok],
++  ]);
++  const r = await runQuiet(s);
++  assert.deepEqual(status(r), { setup: 'FAILED', 'needs-setup': 'SKIPPED', 'needs-needs-setup': 'SKIPPED', independent: 'PASSED' });
++  assert.match(r.steps[1].skipReason!, /dependency "setup" FAILED/);
++  assert.match(r.steps[2].skipReason!, /dependency "needs-setup" SKIPPED/);
++  assert.deepEqual(s.ran, ['setup', 'independent']);
++  assert.equal(r.success, false);
++});
++
++test('retries a failing step with beforeRetry until it passes, and records every attempt', async () => {
++  let calls = 0;
++  const restored: number[] = [];
++  const s = new TestSuite([
++    ['flaky', () => { calls++; if (calls < 3) throw new Error(`fail ${calls}`); },
++      { retries: 2, beforeRetry: (ctx) => { restored.push(ctx.attempt); } }],
++  ]);
++  const r = await runQuiet(s);
++  assert.equal(r.steps[0].status, 'PASSED');
++  assert.deepEqual(r.steps[0].attempts.map((a) => a.status), ['FAILED', 'FAILED', 'PASSED']);
++  assert.deepEqual(restored, [2, 3]);  // state restored before attempts 2 and 3
++});
++
++test('exhausted retries fail the step; --retries overrides the step setting', async () => {
++  let calls = 0;
++  const s = new TestSuite([['always-fails', () => { calls++; throw new Error('nope'); }, { retries: 5 }]]);
++  const r = await runQuiet(s, { retries: 1 });
++  assert.equal(calls, 2);
++  assert.equal(r.steps[0].status, 'FAILED');
++  assert.equal(r.steps[0].error, 'nope');
++});
++
++test('an attempt that exceeds its timeout fails even if the step ignores the abort signal', async () => {
++  const s = new TestSuite([['hangs', () => new Promise<void>(() => {}), { timeoutMs: 50, retries: 0 }]]);
++  const t0 = Date.now();
++  const r = await runQuiet(s);
++  assert.equal(r.steps[0].status, 'FAILED');
++  assert.match(r.steps[0].error!, /timed out after 50 ms/);
++  assert.ok(Date.now() - t0 < 2_000);
++});
++
++test('report-only failures (failsBuild: false) do not fail the suite', async () => {
++  const s = new TestSuite([['known-defect', boom, { failsBuild: false, retries: 0 }], ['gate', ok]]);
++  const r = await runQuiet(s);
++  assert.equal(r.success, true);
++  assert.equal(r.failed, 1);
++  assert.equal(r.failedReportOnly, 1);
++});
++
++test('alwaysRun steps run after failed dependencies; teardown runs in reverse order', async () => {
++  const order: string[] = [];
++  const s = new TestSuite([
++    ['start', (ctx) => { ctx.onTeardown('first', () => { order.push('first'); }); ctx.onTeardown('second', () => { order.push('second'); }); }],
++    ['broken', boom, { dependsOn: ['start'], retries: 0 }],
++    ['collect-logs', ok, { dependsOn: ['broken'], alwaysRun: true }],
++  ]);
++  const r = await runQuiet(s);
++  assert.deepEqual(status(r), { start: 'PASSED', broken: 'FAILED', 'collect-logs': 'PASSED' });
++  assert.deepEqual(order, ['second', 'first']);
++});
++
++test('fail-fast skips remaining steps after a build-failing failure, but not alwaysRun ones', async () => {
++  const s = new TestSuite([
++    ['report-only', boom, { failsBuild: false, retries: 0 }],
++    ['gate', boom, { retries: 0 }],
++    ['later', ok],
++    ['cleanup', ok, { alwaysRun: true }],
++  ], { failFast: true });
++  const r = await runQuiet(s);
++  assert.deepEqual(status(r), { 'report-only': 'FAILED', gate: 'FAILED', later: 'SKIPPED', cleanup: 'PASSED' });
++});
++
++test('plan: --only pulls in dependencies, --group filters, dependency-free alwaysRun is always included', () => {
++  const s = new TestSuite([
++    ['infra', ok, { groups: ['infra'] }],
++    ['db', ok, { dependsOn: ['infra'], groups: ['db'] }],
++    ['ui', ok, { dependsOn: ['db'], groups: ['ui'] }],
++    ['perf', ok, { dependsOn: ['infra'], groups: ['perf'] }],
++    ['logs', ok, { alwaysRun: true }],
++  ]);
++  assert.deepEqual(s.plan({ only: ['ui'] }).map((x) => x.name), ['infra', 'db', 'ui', 'logs']);
++  assert.deepEqual(s.plan({ groups: ['perf'] }).map((x) => x.name), ['infra', 'perf', 'logs']);
++  assert.throws(() => s.plan({ only: ['nope'] }), /unknown step "nope"/);
++});
++
++test('--skip marks the step SKIPPED and its dependants are skipped too', async () => {
++  const s = new TestSuite([['a', ok], ['b', ok, { dependsOn: ['a'] }], ['c', ok]]);
++  const r = await runQuiet(s, { skip: ['a'] });
++  assert.deepEqual(status(r), { a: 'SKIPPED', b: 'SKIPPED', c: 'PASSED' });
++  assert.equal(r.success, true);
++});
++
++test('invalid graphs are rejected: unknown dependency, cycle, duplicate name', () => {
++  assert.throws(() => new TestSuite([['a', ok, { dependsOn: ['ghost'] }]]).plan(), /unknown step "ghost"/);
++  assert.throws(() => new TestSuite([['a', ok, { dependsOn: ['b'] }], ['b', ok, { dependsOn: ['a'] }]]).plan(), /cycle/);
++  assert.throws(() => new TestSuite([['a', ok], ['a', ok]]).plan(), /duplicate step name/);
++});
++
++test('a disabled step required by a selected step is an error, not a silent skip', () => {
++  const s = new TestSuite([['install', ok, { enabled: false }], ['build', ok, { dependsOn: ['install'] }]]);
++  assert.throws(() => s.plan(), /disabled/);
++});
++
++test('writes summary.json and a JUnit report with escaped failure text', async () => {
++  const s = new TestSuite([['x<&>', () => { throw new Error('bad "quote" <tag>'); }, { retries: 0 }], ['y', ok, { dependsOn: ['x<&>'] }]]);
++  const r = await runQuiet(s);
++  const xml = toJUnit(r);
++  assert.match(xml, /tests="2" failures="1" skipped="1"/);
++  assert.match(xml, /name="x&lt;&amp;&gt;"/);
++  assert.match(xml, /bad &quot;quote&quot; &lt;tag&gt;/);
++  const dir = (s as unknown as { settings: SuiteSettings }).settings.reportsDir;
++  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'summary.json'), 'utf8')).failed, 1);
++  assert.ok(fs.existsSync(path.join(dir, 'junit.xml')));
++});
++
++test('shell: non-zero exit throws CommandError with output; abort kills the process', async () => {
++  await assert.rejects(run('echo out; echo err >&2; exit 3', { echo: false }),
++    (e: unknown) => e instanceof CommandError && e.result.code === 3 && /err/.test(e.message));
++  const ac = new AbortController();
++  const t0 = Date.now();
++  setTimeout(() => ac.abort(new Error('stop')), 200);
++  await assert.rejects(exec('sleep 30', { signal: ac.signal, echo: false }), /stop/);
++  assert.ok(Date.now() - t0 < 10_000, 'process was not killed promptly');
++});
++
++test('startService writes output straight to its log file and stop() ends the process', async () => {
++  const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'qa-svc-')), 'svc.log');
++  // The output (ready-42) differs from the command text, so the header line cannot satisfy the wait.
++  const svc = startService('demo', 'echo ready-$((40+2)); sleep 30', { logFile: log });
++  const t0 = Date.now();
++  while (!fs.readFileSync(log, 'utf8').includes('ready-42') && Date.now() - t0 < 10_000) {
++    await new Promise((ok) => setTimeout(ok, 50));
++  }
++  assert.match(fs.readFileSync(log, 'utf8'), /\$ echo ready-\$\(\(40\+2\)\); sleep 30\r?\nready-42/);
++  await svc.stop();
++  assert.notEqual(svc.child.exitCode ?? svc.child.signalCode, null, 'service still running after stop()');
++  assert.ok(Date.now() - t0 < 10_000);
++  // A retry starts the service again on the same log: the earlier attempt's output must survive.
++  const again = startService('demo', 'echo second-$((1+1))', { logFile: log });
++  const t1 = Date.now();
++  while (!fs.readFileSync(log, 'utf8').includes('second-2') && Date.now() - t1 < 10_000) {
++    await new Promise((ok) => setTimeout(ok, 50));
++  }
++  await again.stop();
++  const text = fs.readFileSync(log, 'utf8');
++  assert.ok(text.includes('ready-42') && text.includes('second-2'), `log lost output: ${JSON.stringify(text)}`);
++});
++
++test('SQL assertion rows: descriptions with commas are still checked; garbage is an error', () => {
++  const rows = parseAssertionRows(
++    'SQL-01|Holdings: one row per (account, instrument, snapshot) — duplicates removed|2\nSQL-02|Holdings reference existing account and instrument|0\n');
++  assert.deepEqual(rows.map((r) => [r.id, r.violations]), [['SQL-01', 2], ['SQL-02', 0]]);
++  assert.equal(rows[0].description, 'Holdings: one row per (account, instrument, snapshot) — duplicates removed');
++  assert.throws(() => parseAssertionRows('SQL-03|desc|ERROR'), /unparseable/);
++  assert.throws(() => parseAssertionRows(''), /no SQL-xx rows/);
++});
++
++test('parseDotEnv handles comments, blanks, quotes and "=" inside values', () => {
++  assert.deepEqual(parseDotEnv('# c\n\nA=1\nB="two words"\nC=x=y\n  D = \'q\'  \nbad line'),
++    { A: '1', B: 'two words', C: 'x=y', D: 'q' });
++});
+diff --git a/qa/framework/config.ts b/qa/framework/config.ts
+new file mode 100644
+index 0000000..dd16f34
+--- /dev/null
++++ b/qa/framework/config.ts
+@@ -0,0 +1,125 @@
++// Run configuration: defaults <- repo .env <- process environment <- CLI flags.
++// Kept apart from the steps so suites contain flow and assertions, not URLs and ports.
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++/**
++ * docker   - framework starts postgres + api + web with `docker compose up` and stops them afterwards.
++ * local    - framework uses a running PostgreSQL (or starts only the postgres container if Docker exists),
++ *            builds and starts the API and the Next.js dev server itself.
++ * external - everything already runs (e.g. inside the QA container or a shared dev box); only waits for it.
++ */
++export type Mode = 'docker' | 'local' | 'external';
++
++export interface QaConfig {
++  mode: Mode;
++  repoRoot: string;
++  /** Root of the QA package (qa/). */
++  qaDir: string;
++  reportsDir: string;
++  apiUrl: string;
++  webUrl: string;
++  databaseUrl: string;
++  /** Python 3 executable for the oracle (python3 on Linux/macOS; often `python` or `py -3` on Windows). */
++  python: string;
++  /** Run `pnpm install --frozen-lockfile` as the first step. */
++  install: boolean;
++  /** Leave containers / servers running after the suite (docker and local modes). */
++  keepUp: boolean;
++  /**
++   * local mode: reuse a FinPilot API/web already running on the port instead of failing.
++   * Off by default - a server this suite did not start may run different code than this checkout.
++   */
++  reuseRunning: boolean;
++  /** Seconds to wait for the API's global rate-limit window (100 req/min) to reset before a big API suite. */
++  throttleCooldownSec: number;
++  /** Vitest/Playwright title filter that excludes the [DEF-xxx] known-defect reproductions. */
++  gatePattern: string;
++  /** Command that starts the web app in local mode. */
++  webCommand: string;
++  /** Environment passed to every child process (repo .env + overrides). */
++  childEnv: Record<string, string>;
++  perf: { durationSec: number; rps: number; maxErrorRatePct: number; maxP95Ms: number };
++  demo: { viewer: { email: string; password: string }; admin: { email: string; password: string } };
++}
++
++const here = path.dirname(fileURLToPath(import.meta.url));
++export const QA_DIR = path.resolve(here, '..');
++export const REPO_ROOT = path.resolve(QA_DIR, '..');
++
++/** Minimal KEY=VALUE parser for the repo's .env (comments and blank lines ignored, quotes stripped). */
++export function parseDotEnv(text: string): Record<string, string> {
++  const out: Record<string, string> = {};
++  for (const raw of text.split(/\r?\n/)) {
++    const line = raw.trim();
++    if (!line || line.startsWith('#')) continue;
++    const eq = line.indexOf('=');
++    if (eq < 1) continue;
++    let v = line.slice(eq + 1).trim();
++    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
++    out[line.slice(0, eq).trim()] = v;
++  }
++  return out;
++}
++
++export interface ConfigOverrides {
++  mode?: Mode;
++  install?: boolean;
++  keepUp?: boolean;
++  perfDurationSec?: number;
++}
++
++export function loadConfig(over: ConfigOverrides = {}): QaConfig {
++  const envFile = path.join(REPO_ROOT, '.env');
++  const dotenv = fs.existsSync(envFile) ? parseDotEnv(fs.readFileSync(envFile, 'utf8')) : {};
++  const env: Record<string, string | undefined> = { ...dotenv, ...process.env };
++  const num = (k: string, d: number) => (env[k] !== undefined && env[k] !== '' ? Number(env[k]) : d);
++
++  const mode = (over.mode ?? env.QA_MODE ?? 'docker') as Mode;
++  if (!['docker', 'local', 'external'].includes(mode)) throw new Error(`invalid mode "${mode}" (docker | local | external)`);
++  const apiUrl = env.QA_API_URL ?? 'http://localhost:3001/api/v1';
++  const databaseUrl = env.DATABASE_URL ?? 'postgresql://finpilot:finpilot@localhost:5432/finpilot';
++
++  const childEnv: Record<string, string> = {};
++  for (const [k, v] of Object.entries({ ...dotenv, ...process.env })) if (v !== undefined) childEnv[k] = v;
++  Object.assign(childEnv, {
++    DATABASE_URL: databaseUrl,
++    QA_API_URL: apiUrl,
++    QA_WEB_URL: env.QA_WEB_URL ?? 'http://localhost:3000',
++    API_URL: env.API_URL ?? apiUrl.replace(/\/api\/v1\/?$/, ''),
++    // Without JWT_SECRET the API silently falls back to a hard-coded secret (DEF-016): always pass one.
++    JWT_SECRET: env.JWT_SECRET ?? 'qa-local-only-secret-not-for-production-0123456789',
++    // Follows the web URL, so running the web app on another port (QA_WEB_URL) keeps CORS consistent.
++    CORS_ORIGIN: env.QA_WEB_URL ?? env.CORS_ORIGIN ?? 'http://localhost:3000',
++    NEXT_TELEMETRY_DISABLED: '1',
++  });
++
++  return {
++    mode,
++    repoRoot: REPO_ROOT,
++    qaDir: QA_DIR,
++    reportsDir: path.resolve(QA_DIR, env.QA_REPORTS_DIR ?? 'reports/orchestrator'),
++    apiUrl,
++    webUrl: env.QA_WEB_URL ?? 'http://localhost:3000',
++    databaseUrl,
++    python: env.QA_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3'),
++    install: over.install ?? env.QA_INSTALL !== '0',
++    keepUp: over.keepUp ?? env.QA_KEEP_UP === '1',
++    reuseRunning: env.QA_REUSE_RUNNING === '1',
++    throttleCooldownSec: num('QA_THROTTLE_COOLDOWN', 61),
++    gatePattern: env.GATE_PATTERN ?? '^(?!.*\\[DEF).*$',
++    webCommand: env.QA_WEB_CMD ?? 'pnpm --filter @finpilot/web dev',
++    childEnv,
++    perf: {
++      durationSec: over.perfDurationSec ?? num('QA_PERF_DURATION', 60),
++      rps: num('QA_PERF_RPS', 1.5),
++      maxErrorRatePct: num('QA_PERF_MAX_ERROR_PCT', 1),
++      maxP95Ms: num('QA_PERF_MAX_P95_MS', 500),
++    },
++    demo: {
++      viewer: { email: env.QA_VIEWER_EMAIL ?? 'viewer@finpilot.test', password: env.QA_VIEWER_PASSWORD ?? 'Viewer#2026' },
++      admin: { email: env.QA_ADMIN_EMAIL ?? 'admin@finpilot.test', password: env.QA_ADMIN_PASSWORD ?? 'Admin#2026' },
++    },
++  };
++}
+diff --git a/qa/framework/core/BaseSuite.ts b/qa/framework/core/BaseSuite.ts
+new file mode 100644
+index 0000000..5ba9999
+--- /dev/null
++++ b/qa/framework/core/BaseSuite.ts
+@@ -0,0 +1,328 @@
++// BaseSuite: a TestNG-style sequential suite runner.
++//
++//   class MySuite extends BaseSuite {
++//     readonly name = 'my-suite';
++//     protected define() {
++//       this.step('db:reset', async (ctx) => { ... }, { retries: 2 });
++//       this.step('api:tests', async (ctx) => { ... }, { dependsOn: ['db:reset'] });
++//     }
++//   }
++//   const result = await new MySuite().run();
++//
++// Semantics (modelled on TestNG <suite> + @Test(dependsOnMethods, alwaysRun, groups, enabled)):
++//   - Steps run one at a time, in dependency order; ties keep registration order (deterministic).
++//   - A step whose dependency did not PASS is SKIPPED (not run, not failed), unless alwaysRun.
++//   - Independent steps keep running after a failure, unless failFast is set.
++//   - A failed attempt is retried `retries` times with exponential backoff; `beforeRetry`
++//     can restore state (e.g. reset the DB) before the next attempt.
++//   - Every attempt has a timeout; on timeout/interrupt the step's process tree is killed.
++//   - Teardown callbacks registered by steps always run, in reverse order, even on Ctrl-C.
++//   - The suite succeeds when no step with failsBuild !== false failed.
++import path from 'node:path';
++import { sleep } from './shell.ts';
++import { writeReports } from './reporter.ts';
++import type {
++  AttemptResult, Logger, RunFilter, StepContext, StepDefinition, StepFn, StepOptions, StepResult, SuiteResult,
++} from './types.ts';
++
++export interface SuiteSettings {
++  /** Default retries for steps that do not set their own. */
++  defaultRetries: number;
++  defaultRetryDelayMs: number;
++  /** Default per-attempt timeout. */
++  defaultTimeoutMs: number;
++  /** Stop scheduling new steps after the first build-failing failure (alwaysRun steps still run). */
++  failFast: boolean;
++  /** Where summary.json, junit.xml and step logs go. */
++  reportsDir: string;
++}
++
++const DEFAULTS: SuiteSettings = {
++  defaultRetries: 0,
++  defaultRetryDelayMs: 2_000,
++  defaultTimeoutMs: 30 * 60_000,
++  failFast: false,
++  reportsDir: 'reports/orchestrator',
++};
++
++class TimeoutError extends Error {
++  constructor(ms: number) { super(`timed out after ${ms} ms`); this.name = 'TimeoutError'; }
++}
++
++const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
++const ts = () => new Date().toISOString().slice(11, 19);
++
++export abstract class BaseSuite {
++  /** Suite name, used in logs and reports. */
++  abstract readonly name: string;
++
++  protected readonly settings: SuiteSettings;
++  /** Values shared between steps (e.g. tokens, started services, generated file paths). */
++  protected readonly state = new Map<string, unknown>();
++
++  private readonly steps = new Map<string, StepDefinition>();
++  private readonly teardowns: { name: string; fn: () => Promise<void> | void }[] = [];
++  private defined = false;
++  private readonly interrupt = new AbortController();
++
++  constructor(settings: Partial<SuiteSettings> = {}) {
++    this.settings = { ...DEFAULTS, ...settings };
++  }
++
++  /** Register the suite's steps with `this.step(...)`. Called once, lazily. */
++  protected abstract define(): void;
++
++  /** Runs before the first step. Throwing here skips every step and fails the suite. */
++  protected async beforeSuite(_ctx: { log: Logger; state: Map<string, unknown> }): Promise<void> {}
++
++  /** Runs after teardown with the final result (e.g. print extra summaries). */
++  protected async afterSuite(_result: SuiteResult): Promise<void> {}
++
++  /** Register a step. Call from `define()`. */
++  protected step(name: string, fn: StepFn, options: StepOptions = {}): this {
++    if (this.steps.has(name)) throw new Error(`duplicate step name: ${name}`);
++    this.steps.set(name, { ...options, name, fn, order: this.steps.size });
++    return this;
++  }
++
++  // ── planning ───────────────────────────────────────────────────────────────
++
++  private ensureDefined(): void {
++    if (this.defined) return;
++    this.define();
++    this.defined = true;
++    for (const s of this.steps.values()) {
++      for (const d of s.dependsOn ?? []) {
++        if (!this.steps.has(d)) throw new Error(`step "${s.name}" depends on unknown step "${d}"`);
++      }
++    }
++    this.topoSort([...this.steps.values()]); // throws on cycles
++  }
++
++  /** Stable topological sort (Kahn); ties resolved by registration order. */
++  private topoSort(list: StepDefinition[]): StepDefinition[] {
++    const names = new Set(list.map((s) => s.name));
++    const indeg = new Map(list.map((s) => [s.name, (s.dependsOn ?? []).filter((d) => names.has(d)).length]));
++    const out: StepDefinition[] = [];
++    const ready = list.filter((s) => indeg.get(s.name) === 0);
++    while (ready.length) {
++      ready.sort((a, b) => a.order - b.order);
++      const s = ready.shift()!;
++      out.push(s);
++      for (const t of list) {
++        if ((t.dependsOn ?? []).includes(s.name)) {
++          indeg.set(t.name, indeg.get(t.name)! - 1);
++          if (indeg.get(t.name) === 0) ready.push(t);
++        }
++      }
++    }
++    if (out.length !== list.length) {
++      const stuck = list.filter((s) => !out.includes(s)).map((s) => s.name);
++      throw new Error(`dependency cycle between steps: ${stuck.join(', ')}`);
++    }
++    return out;
++  }
++
++  /** The ordered steps a run with this filter would execute. Selected steps pull in their dependencies. */
++  plan(filter: RunFilter = {}): StepDefinition[] {
++    this.ensureDefined();
++    for (const n of [...(filter.only ?? []), ...(filter.skip ?? [])]) {
++      if (!this.steps.has(n)) throw new Error(`unknown step "${n}". Known: ${[...this.steps.keys()].join(', ')}`);
++    }
++    const all = [...this.steps.values()].filter((s) => s.enabled !== false);
++    let seeds = all;
++    if (filter.only?.length) seeds = seeds.filter((s) => filter.only!.includes(s.name));
++    if (filter.groups?.length) {
++      seeds = seeds.filter((s) => (s.groups ?? ['default']).some((g) => filter.groups!.includes(g)));
++    }
++    const selected = new Set<string>();
++    const visit = (n: string) => {
++      if (selected.has(n)) return;
++      const s = this.steps.get(n)!;
++      if (s.enabled === false) throw new Error(`step "${n}" is required by a selected step but is disabled`);
++      selected.add(n);
++      (s.dependsOn ?? []).forEach(visit);
++    };
++    seeds.forEach((s) => visit(s.name));
++    // Dependency-free alwaysRun steps (evidence collection, clean-up) belong to every run.
++    all.filter((s) => s.alwaysRun && !(s.dependsOn ?? []).length).forEach((s) => visit(s.name));
++    return this.topoSort([...this.steps.values()].filter((s) => selected.has(s.name)));
++  }
++
++  // ── execution ──────────────────────────────────────────────────────────────
++
++  private logger(prefix: string): Logger {
++    const line = (lvl: string, m: string) => `${ts()} ${lvl} [${this.name}${prefix}] ${m}`;
++    return {
++      info: (m) => console.log(line('INFO ', m)),
++      warn: (m) => console.warn(line('WARN ', m)),
++      error: (m) => console.error(line('ERROR', m)),
++    };
++  }
++
++  /** Abort the running step and skip the rest (teardown still runs). Wired to SIGINT/SIGTERM by run(). */
++  abort(reason = 'interrupted'): void {
++    if (!this.interrupt.signal.aborted) this.interrupt.abort(new Error(reason));
++  }
++
++  async run(filter: RunFilter = {}): Promise<SuiteResult> {
++    const plan = this.plan(filter);
++    const skipSet = new Set(filter.skip ?? []);
++    const startedAt = new Date();
++    const results = new Map<string, StepResult>();
++    const log = this.logger('');
++    const onSignal = () => { log.warn('interrupt received - aborting current step, then teardown'); this.abort(); };
++    process.once('SIGINT', onSignal);
++    process.once('SIGTERM', onSignal);
++
++    log.info(`plan: ${plan.map((s) => s.name).join(' -> ') || '(empty)'}`);
++    let suiteBlocked: string | undefined;
++    try {
++      await this.beforeSuite({ log, state: this.state });
++    } catch (e) {
++      suiteBlocked = `beforeSuite failed: ${errText(e)}`;
++      log.error(suiteBlocked);
++    }
++
++    let stopReason = suiteBlocked;
++    for (const s of plan) {
++      const base: StepResult = {
++        name: s.name, description: s.description, groups: s.groups ?? ['default'], status: 'SKIPPED',
++        failsBuild: s.failsBuild !== false, durationMs: 0, attempts: [],
++      };
++      if (this.interrupt.signal.aborted) stopReason ??= 'run interrupted';
++      if (skipSet.has(s.name)) { results.set(s.name, { ...base, skipReason: 'excluded with --skip' }); continue; }
++      const badDep = (s.dependsOn ?? []).find((d) => results.get(d)?.status !== 'PASSED');
++      if (!s.alwaysRun) {
++        if (stopReason) { results.set(s.name, { ...base, skipReason: stopReason }); log.warn(`SKIP ${s.name}: ${stopReason}`); continue; }
++        if (badDep) {
++          const reason = `dependency "${badDep}" ${results.get(badDep)?.status ?? 'NOT RUN'}`;
++          results.set(s.name, { ...base, skipReason: reason });
++          log.warn(`SKIP ${s.name}: ${reason}`);
++          continue;
++        }
++      }
++      const r = await this.runStep(s, filter);
++      results.set(s.name, r);
++      if (r.status === 'FAILED' && r.failsBuild && this.settings.failFast) stopReason = `fail-fast after "${s.name}" failed`;
++    }
++
++    const teardownErrors = await this.runTeardown(log);
++    process.removeListener('SIGINT', onSignal);
++    process.removeListener('SIGTERM', onSignal);
++
++    const steps = plan.map((s) => results.get(s.name)!);
++    const finishedAt = new Date();
++    const failed = steps.filter((r) => r.status === 'FAILED');
++    const result: SuiteResult = {
++      suite: this.name,
++      startedAt: startedAt.toISOString(),
++      finishedAt: finishedAt.toISOString(),
++      durationMs: finishedAt.getTime() - startedAt.getTime(),
++      steps,
++      passed: steps.filter((r) => r.status === 'PASSED').length,
++      failed: failed.length,
++      skipped: steps.filter((r) => r.status === 'SKIPPED').length,
++      failedReportOnly: failed.filter((r) => !r.failsBuild).length,
++      success: !suiteBlocked && !this.interrupt.signal.aborted && failed.every((r) => !r.failsBuild),
++      teardownErrors,
++    };
++    writeReports(result, this.settings.reportsDir);
++    this.printSummary(result);
++    await this.afterSuite(result);
++    return result;
++  }
++
++  private async runStep(s: StepDefinition, filter: RunFilter): Promise<StepResult> {
++    const retries = filter.retries ?? s.retries ?? this.settings.defaultRetries;
++    const maxAttempts = Math.max(1, retries + 1);
++    const delay = s.retryDelayMs ?? this.settings.defaultRetryDelayMs;
++    const timeoutMs = s.timeoutMs ?? this.settings.defaultTimeoutMs;
++    const attempts: AttemptResult[] = [];
++    const startedAt = new Date().toISOString();
++    const t0 = Date.now();
++    let lastError: unknown;
++
++    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
++      const log = this.logger(` > ${s.name}${maxAttempts > 1 ? ` #${attempt}/${maxAttempts}` : ''}`);
++      const ac = new AbortController();
++      const onInterrupt = () => ac.abort(this.interrupt.signal.reason);
++      this.interrupt.signal.addEventListener('abort', onInterrupt, { once: true });
++      const timer = setTimeout(() => ac.abort(new TimeoutError(timeoutMs)), timeoutMs);
++      const ctx: StepContext = {
++        suiteName: this.name, stepName: s.name, attempt, signal: ac.signal, log,
++        logFile: path.join(this.settings.reportsDir, 'logs', `${s.name.replace(/[^\w.-]+/g, '_')}.log`),
++        reportsDir: this.settings.reportsDir,
++        state: this.state,
++        onTeardown: (name, fn) => this.teardowns.push({ name, fn }),
++      };
++      const a0 = Date.now();
++      log.info(attempt === 1 ? `START ${s.description ?? ''}`.trim() : 'RETRY');
++      try {
++        // Race the step against its abort signal, so a step that ignores ctx.signal still times out.
++        await Promise.race([
++          Promise.resolve().then(() => s.fn(ctx)),
++          new Promise<never>((_, reject) => {
++            if (ac.signal.aborted) reject(ac.signal.reason);
++            ac.signal.addEventListener('abort', () => reject(ac.signal.reason), { once: true });
++          }),
++        ]);
++        attempts.push({ attempt, status: 'PASSED', durationMs: Date.now() - a0 });
++        log.info(`PASS (${((Date.now() - a0) / 1000).toFixed(1)}s)`);
++        return { name: s.name, description: s.description, groups: s.groups ?? ['default'], status: 'PASSED',
++          failsBuild: s.failsBuild !== false, durationMs: Date.now() - t0, attempts, startedAt };
++      } catch (e) {
++        lastError = e;
++        attempts.push({ attempt, status: 'FAILED', durationMs: Date.now() - a0, error: errText(e) });
++        log.error(`FAIL: ${errText(e).split('\n')[0]}`);
++      } finally {
++        clearTimeout(timer);
++        this.interrupt.signal.removeEventListener('abort', onInterrupt);
++        if (!ac.signal.aborted) ac.abort(new Error('attempt finished')); // release listeners of this attempt
++      }
++
++      if (attempt < maxAttempts && !this.interrupt.signal.aborted) {
++        const wait = delay * 2 ** (attempt - 1);
++        log.warn(`retrying in ${wait} ms`);
++        try {
++          await sleep(wait, this.interrupt.signal);
++          if (s.beforeRetry) await s.beforeRetry({ ...ctx, attempt: attempt + 1, signal: this.interrupt.signal }, lastError);
++        } catch (e) {
++          log.error(`beforeRetry failed: ${errText(e)}`);
++          if (this.interrupt.signal.aborted) break;
++        }
++      }
++    }
++    return { name: s.name, description: s.description, groups: s.groups ?? ['default'], status: 'FAILED',
++      failsBuild: s.failsBuild !== false, durationMs: Date.now() - t0, attempts, startedAt, error: errText(lastError) };
++  }
++
++  private async runTeardown(log: Logger): Promise<string[]> {
++    const errors: string[] = [];
++    while (this.teardowns.length) {
++      const t = this.teardowns.pop()!;
++      try {
++        log.info(`teardown: ${t.name}`);
++        await t.fn();
++      } catch (e) {
++        errors.push(`${t.name}: ${errText(e)}`);
++        log.error(`teardown "${t.name}" failed: ${errText(e)}`);
++      }
++    }
++    return errors;
++  }
++
++  private printSummary(r: SuiteResult): void {
++    const w = Math.max(10, ...r.steps.map((s) => s.name.length));
++    const lines = r.steps.map((s) => {
++      const tries = s.attempts.length > 1 ? ` (${s.attempts.length} attempts)` : '';
++      const note = s.status === 'SKIPPED' ? ` - ${s.skipReason}` : s.status === 'FAILED' && !s.failsBuild ? ' - report-only' : '';
++      return `  ${s.status.padEnd(7)} ${s.name.padEnd(w)} ${(s.durationMs / 1000).toFixed(1).padStart(7)}s${tries}${note}`;
++    });
++    console.log(`\n=== ${r.suite}: ${r.success ? 'SUCCESS' : 'FAILURE'} - ${r.passed} passed, ${r.failed} failed` +
++      `${r.failedReportOnly ? ` (${r.failedReportOnly} report-only)` : ''}, ${r.skipped} skipped in ${(r.durationMs / 1000).toFixed(1)}s`);
++    console.log(lines.join('\n'));
++    if (r.teardownErrors.length) console.log(`  teardown errors: ${r.teardownErrors.join('; ')}`);
++    console.log(`  reports: ${path.join(this.settings.reportsDir, 'summary.json')}, ${path.join(this.settings.reportsDir, 'junit.xml')}\n`);
++  }
++}
+diff --git a/qa/framework/core/reporter.ts b/qa/framework/core/reporter.ts
+new file mode 100644
+index 0000000..0835307
+--- /dev/null
++++ b/qa/framework/core/reporter.ts
+@@ -0,0 +1,32 @@
++// Machine-readable suite reports: summary.json and junit.xml (one <testcase> per step).
++import fs from 'node:fs';
++import path from 'node:path';
++import type { SuiteResult } from './types.ts';
++
++const xml = (s: string) =>
++  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!)
++    // strip ANSI colour codes and characters that are illegal in XML 1.0
++    .replace(/\u001b\[[0-9;]*m/g, '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
++
++export function toJUnit(r: SuiteResult): string {
++  const cases = r.steps.map((s) => {
++    const attrs = `name="${xml(s.name)}" classname="${xml(r.suite)}" time="${(s.durationMs / 1000).toFixed(3)}"`;
++    const props = `<properties><property name="attempts" value="${s.attempts.length}"/>` +
++      `<property name="groups" value="${xml(s.groups.join(','))}"/>` +
++      `<property name="failsBuild" value="${s.failsBuild}"/></properties>`;
++    if (s.status === 'PASSED') return `    <testcase ${attrs}>${props}</testcase>`;
++    if (s.status === 'SKIPPED') return `    <testcase ${attrs}>${props}<skipped message="${xml(s.skipReason ?? '')}"/></testcase>`;
++    const history = s.attempts.map((a) => `attempt ${a.attempt}: ${a.status} (${a.durationMs} ms)${a.error ? `\n${a.error}` : ''}`).join('\n\n');
++    return `    <testcase ${attrs}>${props}<failure message="${xml((s.error ?? '').split('\n')[0])}">${xml(history)}</failure></testcase>`;
++  });
++  return '<?xml version="1.0" encoding="UTF-8"?>\n' +
++    `<testsuites name="${xml(r.suite)}" tests="${r.steps.length}" failures="${r.failed}" skipped="${r.skipped}" time="${(r.durationMs / 1000).toFixed(3)}">\n` +
++    `  <testsuite name="${xml(r.suite)}" tests="${r.steps.length}" failures="${r.failed}" skipped="${r.skipped}" ` +
++    `timestamp="${r.startedAt}" time="${(r.durationMs / 1000).toFixed(3)}">\n${cases.join('\n')}\n  </testsuite>\n</testsuites>\n`;
++}
++
++export function writeReports(r: SuiteResult, dir: string): void {
++  fs.mkdirSync(dir, { recursive: true });
++  fs.writeFileSync(path.join(dir, 'summary.json'), JSON.stringify(r, null, 2));
++  fs.writeFileSync(path.join(dir, 'junit.xml'), toJUnit(r));
++}
+diff --git a/qa/framework/core/shell.ts b/qa/framework/core/shell.ts
+new file mode 100644
+index 0000000..f697841
+--- /dev/null
++++ b/qa/framework/core/shell.ts
+@@ -0,0 +1,213 @@
++// Process helpers: run a command to completion, start a long-running service, poll a URL.
++// Every command runs through `bash -c`, the same shell the existing qa/scripts use, so the
++// framework behaves the same in Linux CI, the QA Docker image and Git Bash on Windows.
++import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
++import fs from 'node:fs';
++import path from 'node:path';
++
++export interface RunOptions {
++  cwd?: string;
++  env?: Record<string, string | undefined>;
++  /** Append stdout+stderr to this file (directories are created). */
++  logFile?: string;
++  /** Abort = kill the whole process tree. Pass ctx.signal from the step. */
++  signal?: AbortSignal;
++  /** Echo output to the console (default true). */
++  echo?: boolean;
++  /** Text written to stdin, then stdin is closed. */
++  input?: string;
++}
++
++export interface RunResult {
++  code: number;
++  stdout: string;
++  stderr: string;
++}
++
++export class CommandError extends Error {
++  readonly result: RunResult;
++  constructor(command: string, result: RunResult) {
++    const tail = (result.stderr || result.stdout).trim().split('\n').slice(-15).join('\n');
++    super(`command failed (exit ${result.code}): ${command}${tail ? `\n${tail}` : ''}`);
++    this.name = 'CommandError';
++    this.result = result;
++  }
++}
++
++const isWindows = process.platform === 'win32';
++/**
++ * Shell used for every command. On Windows set QA_BASH to Git Bash
++ * (e.g. "C:/Program Files/Git/bin/bash.exe") if `bash` resolves to WSL instead.
++ */
++const BASH = process.env.QA_BASH ?? 'bash';
++
++/** Kill a process and its children. Detached process groups on POSIX, taskkill /T on Windows. */
++export function killTree(child: ChildProcess): void {
++  if (child.pid === undefined || child.exitCode !== null) return;
++  try {
++    if (isWindows) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
++    else process.kill(-child.pid, 'SIGTERM');
++  } catch {
++    child.kill('SIGKILL');
++  }
++}
++
++function openLog(logFile?: string): fs.WriteStream | undefined {
++  if (!logFile) return undefined;
++  fs.mkdirSync(path.dirname(logFile), { recursive: true });
++  return fs.createWriteStream(logFile, { flags: 'a' });
++}
++
++function bashSpawn(command: string, opts: RunOptions) {
++  return spawn(BASH, ['-c', command], {
++    cwd: opts.cwd,
++    env: { ...process.env, ...opts.env },
++    detached: !isWindows, // own process group so killTree reaches grandchildren
++    stdio: ['pipe', 'pipe', 'pipe'],
++    windowsHide: true,
++  });
++}
++
++/** Run a command and resolve with its output. Never throws for a non-zero exit: see `run`. */
++export function exec(command: string, opts: RunOptions = {}): Promise<RunResult> {
++  return new Promise((resolve, reject) => {
++    if (opts.signal?.aborted) return reject(opts.signal.reason ?? new Error('aborted'));
++    const log = openLog(opts.logFile);
++    log?.write(`\n$ ${command}\n`);
++    const child = bashSpawn(command, opts);
++    let stdout = '';
++    let stderr = '';
++    const echo = opts.echo ?? true;
++    child.stdout.on('data', (b: Buffer) => { stdout += b; log?.write(b); if (echo) process.stdout.write(b); });
++    child.stderr.on('data', (b: Buffer) => { stderr += b; log?.write(b); if (echo) process.stderr.write(b); });
++    if (opts.input !== undefined) child.stdin.end(opts.input); else child.stdin.end();
++    const onAbort = () => killTree(child);
++    opts.signal?.addEventListener('abort', onAbort, { once: true });
++    child.on('error', (e) => { opts.signal?.removeEventListener('abort', onAbort); log?.end(); reject(e); });
++    child.on('close', (code) => {
++      opts.signal?.removeEventListener('abort', onAbort);
++      log?.end();
++      if (opts.signal?.aborted) return reject(opts.signal.reason ?? new Error('aborted'));
++      resolve({ code: code ?? 1, stdout, stderr });
++    });
++  });
++}
++
++/** Run a command; throw CommandError on a non-zero exit so the step fails. */
++export async function run(command: string, opts: RunOptions = {}): Promise<RunResult> {
++  const res = await exec(command, opts);
++  if (res.code !== 0) throw new CommandError(command, res);
++  return res;
++}
++
++/** true if `bash -c "command -v <tool>"` finds the tool. */
++export async function hasTool(tool: string): Promise<boolean> {
++  const r = await exec(`command -v ${tool}`, { echo: false });
++  return r.code === 0;
++}
++
++export interface Service {
++  name: string;
++  child: ChildProcess;
++  stop(): Promise<void>;
++}
++
++/**
++ * Start a long-running process (API server, Next.js) in the background, logging to `logFile`.
++ * The caller waits for readiness with `waitForHttp` and registers `stop` as teardown.
++ * Output goes straight to the log file (not through a pipe to this process), so a server left
++ * running with --keep-up keeps working after the suite exits instead of dying on a broken pipe.
++ */
++export function startService(name: string, command: string, opts: RunOptions & { logFile: string }): Service {
++  fs.mkdirSync(path.dirname(opts.logFile), { recursive: true });
++  // Not 'a': on Windows an append-mode handle has no plain write access and Git Bash programs
++  // fail to write to it. Re-write the previous content (earlier attempts) through a 'w' handle
++  // instead; the child inherits the handle positioned at the end and keeps appending from there.
++  const previous = fs.existsSync(opts.logFile) ? fs.readFileSync(opts.logFile) : Buffer.alloc(0);
++  const fd = fs.openSync(opts.logFile, 'w');
++  fs.writeSync(fd, Buffer.concat([previous, Buffer.from(`\n$ ${command}\n`)]));
++  let child: ChildProcess;
++  try {
++    child = spawn(BASH, ['-c', command], {
++      cwd: opts.cwd,
++      env: { ...process.env, ...opts.env },
++      detached: !isWindows,
++      stdio: ['ignore', fd, fd],
++      windowsHide: true,
++    });
++  } finally {
++    fs.closeSync(fd); // the child keeps its own handle
++  }
++  const exited = new Promise<void>((ok) => {
++    if (child.exitCode !== null) ok(); else child.once('exit', () => ok());
++  });
++  return {
++    name,
++    child,
++    async stop() {
++      killTree(child);
++      await Promise.race([exited, new Promise((ok) => setTimeout(ok, 10_000))]);
++    },
++  };
++}
++
++export interface WaitOptions {
++  timeoutMs?: number;
++  intervalMs?: number;
++  signal?: AbortSignal;
++  /** Accept the response? Default: any 2xx. */
++  accept?: (status: number) => boolean;
++  /**
++   * Also require the body to identify the expected service (e.g. contains "FinPilot"), so a different
++   * app that happens to listen on the same port is never mistaken for the system under test.
++   */
++  acceptBody?: (body: string) => boolean;
++  /** Fail early if this service exits while we wait. */
++  service?: Service;
++}
++
++/** Poll a URL until it answers (no fixed sleeps: returns as soon as the service is ready). */
++export async function waitForHttp(url: string, opts: WaitOptions = {}): Promise<void> {
++  const timeoutMs = opts.timeoutMs ?? 120_000;
++  const intervalMs = opts.intervalMs ?? 1_000;
++  const accept = opts.accept ?? ((s: number) => s >= 200 && s < 300);
++  const deadline = Date.now() + timeoutMs;
++  let last = 'no response';
++  while (Date.now() < deadline) {
++    if (opts.signal?.aborted) throw opts.signal.reason ?? new Error('aborted');
++    if (opts.service && opts.service.child.exitCode !== null) {
++      throw new Error(`${opts.service.name} exited with code ${opts.service.child.exitCode} before ${url} was ready`);
++    }
++    try {
++      const r = await fetch(url, { signal: AbortSignal.timeout(Math.min(5_000, intervalMs * 5)) });
++      const body = await r.text();
++      if (accept(r.status) && (!opts.acceptBody || opts.acceptBody(body))) return;
++      last = accept(r.status) ? `HTTP ${r.status} from a different application (${describePage(body)})` : `HTTP ${r.status}`;
++    } catch (e) {
++      last = e instanceof Error ? e.message : String(e);
++    }
++    await sleep(intervalMs, opts.signal);
++  }
++  throw new Error(`timed out after ${timeoutMs} ms waiting for ${url} (last: ${last})`);
++}
++
++/** Short description of an HTTP body for error messages: its <title>, or the first characters. */
++export function describePage(body: string): string {
++  const title = /<title>([^<]*)<\/title>/i.exec(body)?.[1]?.trim();
++  return title ? `title "${title}"` : `body "${body.replace(/\s+/g, ' ').slice(0, 80)}"`;
++}
++
++/** Abortable delay. Only for polling intervals, retry backoff and documented cool-downs. */
++export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
++  return new Promise((resolve, reject) => {
++    if (signal?.aborted) return reject(signal.reason ?? new Error('aborted'));
++    const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
++    const onAbort = () => { clearTimeout(t); reject(signal!.reason ?? new Error('aborted')); };
++    signal?.addEventListener('abort', onAbort, { once: true });
++  });
++}
++
++/** Quote a value for safe use inside a `bash -c` command string. */
++export function shq(value: string): string {
++  return `'${value.replace(/'/g, `'\\''`)}'`;
++}
+diff --git a/qa/framework/core/types.ts b/qa/framework/core/types.ts
+new file mode 100644
+index 0000000..946264e
+--- /dev/null
++++ b/qa/framework/core/types.ts
+@@ -0,0 +1,117 @@
++// Shared types of the QA orchestration framework.
++// Written as "erasable" TypeScript (no enums, no parameter properties) so it runs directly
++// on Node >= 22.18 / 23.6 with built-in type stripping: `node qa/framework/run.ts`.
++
++export type StepStatus = 'PASSED' | 'FAILED' | 'SKIPPED';
++
++/** Options of one suite step. Mirrors the TestNG @Test attributes it is modelled on. */
++export interface StepOptions {
++  /** Human-readable purpose, shown in --list and the reports. */
++  description?: string;
++  /** TestNG dependsOnMethods: the step runs only if every listed step PASSED; otherwise it is SKIPPED. */
++  dependsOn?: string[];
++  /** TestNG groups: select with --group. A step with no group belongs to "default". */
++  groups?: string[];
++  /** Extra attempts after the first failure (0 = run once). Overrides the suite default. */
++  retries?: number;
++  /** Delay before the first retry; doubles on every further retry (exponential backoff). */
++  retryDelayMs?: number;
++  /** Hard time limit of one attempt. The attempt is aborted (process tree killed) and counts as failed. */
++  timeoutMs?: number;
++  /**
++   * TestNG alwaysRun: run even if a dependency failed or was skipped (e.g. collecting logs).
++   * An alwaysRun step without dependencies is part of every run, whatever --only/--group selects.
++   */
++  alwaysRun?: boolean;
++  /**
++   * false = the step is report-only: its failure is recorded but does not fail the suite exit code.
++   * Used for known-defect reproductions, which are expected to fail while the defects are open.
++   */
++  failsBuild?: boolean;
++  /** false = step is defined but disabled (TestNG enabled=false). */
++  enabled?: boolean;
++  /** Called before every retry, e.g. to reset the database so the retry starts from a clean state. */
++  beforeRetry?: (ctx: StepContext, error: unknown) => Promise<void> | void;
++}
++
++/** A step body. Its return value is ignored; a throw/rejection fails the attempt. */
++export type StepFn = (ctx: StepContext) => unknown;
++
++export interface StepDefinition extends StepOptions {
++  name: string;
++  fn: StepFn;
++  /** Registration order, used as the tie-breaker of the dependency sort so runs are deterministic. */
++  order: number;
++}
++
++export interface Logger {
++  info(msg: string): void;
++  warn(msg: string): void;
++  error(msg: string): void;
++}
++
++/** What every step receives. `state` carries values between dependent steps (like a TestNG ITestContext). */
++export interface StepContext {
++  suiteName: string;
++  stepName: string;
++  /** 1-based attempt number of the current step. */
++  attempt: number;
++  /** Aborted when the attempt times out or the run is interrupted; pass it to long-running work. */
++  signal: AbortSignal;
++  log: Logger;
++  /** Per-step log file (reports/orchestrator/logs/<step>.log); pass it to shell helpers. */
++  logFile: string;
++  /** Root report directory of the run. */
++  reportsDir: string;
++  state: Map<string, unknown>;
++  /** Register clean-up work (stop a server, docker compose down); runs in reverse order after the suite. */
++  onTeardown(name: string, fn: () => Promise<void> | void): void;
++}
++
++export interface AttemptResult {
++  attempt: number;
++  status: 'PASSED' | 'FAILED';
++  durationMs: number;
++  error?: string;
++}
++
++export interface StepResult {
++  name: string;
++  description?: string;
++  groups: string[];
++  status: StepStatus;
++  failsBuild: boolean;
++  durationMs: number;
++  attempts: AttemptResult[];
++  /** Why the step was skipped (failed/skipped dependency, filtered out). */
++  skipReason?: string;
++  error?: string;
++  startedAt?: string;
++}
++
++export interface SuiteResult {
++  suite: string;
++  startedAt: string;
++  finishedAt: string;
++  durationMs: number;
++  steps: StepResult[];
++  passed: number;
++  failed: number;
++  skipped: number;
++  /** Failed steps that were report-only (failsBuild: false). */
++  failedReportOnly: number;
++  /** true when no build-failing step failed. Decides the process exit code. */
++  success: boolean;
++  teardownErrors: string[];
++}
++
++export interface RunFilter {
++  /** Run only these steps (their dependencies are pulled in automatically). */
++  only?: string[];
++  /** Never run these steps (dependants are skipped). */
++  skip?: string[];
++  /** Run only steps in at least one of these groups (dependencies are pulled in automatically). */
++  groups?: string[];
++  /** Override every step's retry count. */
++  retries?: number;
++}
+diff --git a/qa/framework/modules/database.ts b/qa/framework/modules/database.ts
+new file mode 100644
+index 0000000..f5a009d
+--- /dev/null
++++ b/qa/framework/modules/database.ts
+@@ -0,0 +1,75 @@
++// PostgreSQL access for the suite: run SQL (host psql, or psql inside the postgres container),
++// reset + migrate + seed, and evaluate the independent SQL assertions in qa/oracle/assertions.sql.
++import fs from 'node:fs';
++import path from 'node:path';
++import type { QaConfig } from '../config.ts';
++import type { StepContext } from '../core/types.ts';
++import { run } from '../core/shell.ts';
++import { toolbox } from './environment.ts';
++
++export interface AssertionRow { id: string; description: string; violations: number }
++
++export class Database {
++  private readonly cfg: QaConfig;
++  constructor(cfg: QaConfig) { this.cfg = cfg; }
++
++  /** Run SQL text and return psql's unaligned, '|'-separated, tuples-only output. Stops on the first error. */
++  async query(ctx: StepContext, sql: string): Promise<string> {
++    const flags = '-v ON_ERROR_STOP=1 -X -q -tA -F "|" -f -';
++    // -d instead of a positional URL: Windows psql does not permute arguments, so options placed
++    // after a positional URL are ignored ("extra command-line argument ignored").
++    const cmd = toolbox(ctx).sqlVia === 'psql'
++      ? `psql ${flags} -d "$DATABASE_URL"`
++      : `docker compose exec -T postgres psql -U "\${POSTGRES_USER:-finpilot}" -d "\${POSTGRES_DB:-finpilot}" ${flags}`;
++    const r = await run(cmd, {
++      cwd: this.cfg.repoRoot, env: this.cfg.childEnv, logFile: ctx.logFile, signal: ctx.signal, input: sql, echo: false,
++    });
++    return r.stdout;
++  }
++
++  /** Wait until the database accepts queries (retried by the caller's step options). */
++  async ping(ctx: StepContext): Promise<void> {
++    const out = (await this.query(ctx, 'select 1;')).trim();
++    if (out !== '1') throw new Error(`unexpected ping result: ${out}`);
++  }
++
++  /** Drop and rebuild the schema, then migrate and seed (same as qa/scripts/reset-db.sh). Destroys local data. */
++  async reset(ctx: StepContext): Promise<Record<string, number>> {
++    await this.query(ctx, 'DROP SCHEMA public CASCADE; CREATE SCHEMA public; DROP SCHEMA IF EXISTS drizzle CASCADE;');
++    const opts = { cwd: this.cfg.repoRoot, env: this.cfg.childEnv, logFile: ctx.logFile, signal: ctx.signal, echo: false };
++    await run('pnpm db:migrate', opts);
++    await run('pnpm db:seed', opts);
++    const counts = await this.counts(ctx);
++    ctx.log.info(`seeded: ${Object.entries(counts).map(([k, v]) => `${k}=${v}`).join(', ')}`);
++    if (!counts.customers || !counts.transactions) throw new Error('seed produced no customers/transactions');
++    return counts;
++  }
++
++  async counts(ctx: StepContext): Promise<Record<string, number>> {
++    const tables = ['customers', 'accounts', 'holdings_snapshot', 'transactions', 'goals'];
++    const out = await this.query(ctx, tables.map((t) => `select '${t}', count(*) from ${t};`).join('\n'));
++    return Object.fromEntries(out.trim().split(/\r?\n/).map((l) => l.split('|')).map(([k, v]) => [k, Number(v)]));
++  }
++
++  /**
++   * Run qa/oracle/assertions.sql. Every row is `id | description | violations` and must report 0.
++   * Parses the first and last field, so descriptions may contain commas (the previous awk check
++   * with -F, silently skipped such rows, e.g. SQL-01).
++   */
++  async assertions(ctx: StepContext): Promise<AssertionRow[]> {
++    const file = path.join(this.cfg.qaDir, 'oracle', 'assertions.sql');
++    return parseAssertionRows(await this.query(ctx, fs.readFileSync(file, 'utf8')));
++  }
++}
++
++/** Parse psql `-tA -F "|"` output of assertions.sql. A non-numeric violation count is an error, not a pass. */
++export function parseAssertionRows(out: string): AssertionRow[] {
++  const rows = out.trim().split(/\r?\n/).filter((l) => /^SQL-\d+\|/.test(l)).map((l) => {
++    const parts = l.split('|');
++    const violations = Number(parts[parts.length - 1]);
++    if (parts.length < 3 || !Number.isInteger(violations)) throw new Error(`unparseable assertion row: ${l}`);
++    return { id: parts[0], description: parts.slice(1, -1).join('|'), violations };
++  });
++  if (rows.length === 0) throw new Error(`assertions.sql returned no SQL-xx rows:\n${out}`);
++  return rows;
++}
+diff --git a/qa/framework/modules/docker.ts b/qa/framework/modules/docker.ts
+new file mode 100644
+index 0000000..a4dc2d5
+--- /dev/null
++++ b/qa/framework/modules/docker.ts
+@@ -0,0 +1,32 @@
++// Docker Compose control for the app stack (postgres, api, web) defined in docker-compose.yml.
++import type { QaConfig } from '../config.ts';
++import type { StepContext } from '../core/types.ts';
++import { exec, run, shq } from '../core/shell.ts';
++
++export class DockerCompose {
++  private readonly cfg: QaConfig;
++  constructor(cfg: QaConfig) { this.cfg = cfg; }
++
++  private opts(ctx: StepContext) {
++    return { cwd: this.cfg.repoRoot, env: this.cfg.childEnv, logFile: ctx.logFile, signal: ctx.signal };
++  }
++
++  /** Build and start services, waiting for container health checks (`--wait`). Idempotent, so safe to retry. */
++  async up(ctx: StepContext, services: string[], build = true): Promise<void> {
++    await run(`docker compose up -d ${build ? '--build ' : ''}--wait ${services.map(shq).join(' ')}`, this.opts(ctx));
++  }
++
++  async down(ctx: StepContext, removeVolumes = false): Promise<void> {
++    await run(`docker compose down${removeVolumes ? ' -v' : ''}`, { ...this.opts(ctx), signal: undefined });
++  }
++
++  /** Save the logs of every service to a file (used by the always-run diagnostics step). */
++  async saveLogs(file: string): Promise<void> {
++    await exec(`docker compose logs --no-color --timestamps > ${shq(file.replace(/\\/g, '/'))} 2>&1`,
++      { cwd: this.cfg.repoRoot, env: this.cfg.childEnv, echo: false });
++  }
++
++  async ps(ctx: StepContext): Promise<string> {
++    return (await run('docker compose ps', { ...this.opts(ctx), echo: false })).stdout;
++  }
++}
+diff --git a/qa/framework/modules/environment.ts b/qa/framework/modules/environment.ts
+new file mode 100644
+index 0000000..5a7707d
+--- /dev/null
++++ b/qa/framework/modules/environment.ts
+@@ -0,0 +1,74 @@
++// Preflight: check the tools this mode needs and write an environment manifest
++// (git SHA, branch, OS, tool versions, URLs, time zone) - the baseline manifest the brief asks for.
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import type { QaConfig } from '../config.ts';
++import type { StepContext } from '../core/types.ts';
++import { exec, hasTool } from '../core/shell.ts';
++
++export interface Toolbox {
++  docker: boolean;
++  psql: boolean;
++  /** How SQL is executed: host psql, or psql inside the postgres container. */
++  sqlVia: 'psql' | 'docker';
++}
++
++export const TOOLBOX_KEY = 'toolbox';
++
++async function version(cmd: string, cwd: string): Promise<string | null> {
++  const r = await exec(cmd, { cwd, echo: false });
++  return r.code === 0 ? (r.stdout || r.stderr).trim().split('\n')[0] : null;
++}
++
++export async function preflight(cfg: QaConfig, ctx: StepContext): Promise<Toolbox> {
++  const pythonBin = cfg.python.split(' ')[0];
++  const [docker, psql, pnpm, python] = await Promise.all([
++    hasTool('docker'), hasTool('psql'), hasTool('pnpm'), hasTool(pythonBin),
++  ]);
++  const missing: string[] = [];
++  if (!pnpm) missing.push('pnpm (run `corepack enable` with Node >= 22, or `npm i -g pnpm@11.10.0`)');
++  if (!python) missing.push(`${cfg.python} (Python 3, for the oracle; set QA_PYTHON to override)`);
++  if (cfg.mode === 'docker' && !docker) missing.push('docker (mode=docker needs Docker Desktop / Engine with Compose v2)');
++  if (!psql && !docker) missing.push('psql or docker (SQL steps need host psql, or docker to run psql inside the postgres container)');
++  if (missing.length) throw new Error(`missing tools:\n  - ${missing.join('\n  - ')}`);
++
++  const sqlVia: Toolbox['sqlVia'] = psql ? 'psql' : 'docker';
++  const tb: Toolbox = { docker, psql, sqlVia };
++
++  const cwd = cfg.repoRoot;
++  const manifest = {
++    generatedAt: new Date().toISOString(),
++    mode: cfg.mode,
++    git: {
++      sha: await version('git rev-parse HEAD', cwd),
++      branch: await version('git branch --show-current', cwd),
++      dirty: (await exec('git status --porcelain', { cwd, echo: false })).stdout.trim().length > 0,
++    },
++    os: { platform: process.platform, release: os.release(), arch: process.arch, cpus: os.cpus().length,
++      memGb: +(os.totalmem() / 2 ** 30).toFixed(1) },
++    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
++    tools: {
++      node: process.version,
++      pnpm: await version('pnpm -v', cwd),
++      python: await version(`${cfg.python} --version`, cwd),
++      psql: psql ? await version('psql --version', cwd) : null,
++      docker: docker ? await version('docker --version', cwd) : null,
++      compose: docker ? await version('docker compose version', cwd) : null,
++      playwright: await version('pnpm --filter @finpilot/qa exec playwright --version', cwd),
++    },
++    urls: { api: cfg.apiUrl, web: cfg.webUrl, database: cfg.databaseUrl.replace(/:\/\/([^:]+):[^@]+@/, '://$1:***@') },
++    sqlVia,
++  };
++  fs.mkdirSync(ctx.reportsDir, { recursive: true });
++  fs.writeFileSync(path.join(ctx.reportsDir, 'environment.json'), JSON.stringify(manifest, null, 2));
++  ctx.log.info(`git ${manifest.git.sha?.slice(0, 8)} (${manifest.git.branch}${manifest.git.dirty ? ', dirty' : ''}), ` +
++    `node ${manifest.tools.node}, pnpm ${manifest.tools.pnpm}, SQL via ${sqlVia}`);
++  return tb;
++}
++
++export function toolbox(ctx: StepContext): Toolbox {
++  const tb = ctx.state.get(TOOLBOX_KEY) as Toolbox | undefined;
++  if (!tb) throw new Error('toolbox not initialised - the env:preflight step must run first');
++  return tb;
++}
+diff --git a/qa/framework/modules/runners.ts b/qa/framework/modules/runners.ts
+new file mode 100644
+index 0000000..49c9a6d
+--- /dev/null
++++ b/qa/framework/modules/runners.ts
+@@ -0,0 +1,130 @@
++// Wrappers around the test tools the suite drives: pnpm scripts, Vitest, Playwright, the Python
++// oracle, the load generator, and an in-process smoke check. Each throws on failure so the step fails.
++import fs from 'node:fs';
++import path from 'node:path';
++import type { QaConfig } from '../config.ts';
++import type { StepContext } from '../core/types.ts';
++import { run, shq } from '../core/shell.ts';
++
++export class Runners {
++  private readonly cfg: QaConfig;
++  constructor(cfg: QaConfig) { this.cfg = cfg; }
++
++  private opts(ctx: StepContext, cwd = this.cfg.repoRoot) {
++    return { cwd, env: this.cfg.childEnv, logFile: ctx.logFile, signal: ctx.signal };
++  }
++
++  /** `pnpm <args>` from the repo root. */
++  pnpm(ctx: StepContext, args: string) {
++    return run(`pnpm ${args}`, this.opts(ctx));
++  }
++
++  /** Vitest in a workspace package, gate subset (no [DEF-xxx] tests), with a JUnit report. */
++  unitGate(ctx: StepContext, pkg: 'api' | '@finpilot/web', junitName: string) {
++    const junit = `../../qa/reports/${junitName}`;
++    return this.pnpm(ctx, `--fail-if-no-match --filter ${pkg} exec vitest run -t ${shq(this.cfg.gatePattern)} ` +
++      `--reporter=default --reporter=junit --outputFile.junit=${junit}`);
++  }
++
++  /** Live black-box API suite in qa/ (vitest.config.ts writes reports/api-junit.xml + api-results.json). */
++  apiSuite(ctx: StepContext, gateOnly: boolean) {
++    const filter = gateOnly ? ` -t ${shq(this.cfg.gatePattern)}` : '';
++    // Own report files per run, so the known-defect run does not overwrite the gate run's evidence.
++    const name = gateOnly ? 'api-gate' : 'api-known-defects';
++    return this.pnpm(ctx, `--fail-if-no-match --filter @finpilot/qa exec vitest run${filter} ` +
++      `--outputFile.junit=reports/${name}-junit.xml --outputFile.json=reports/${name}-results.json`);
++  }
++
++  /**
++   * Playwright UI suite. `known` = only [DEF-xxx] reproductions, otherwise everything else.
++   * On a retry (attempt > 1) only the tests that failed last time are re-run (--last-failed).
++   */
++  uiSuite(ctx: StepContext, known: boolean) {
++    const grep = known ? `--grep ${shq('\\[DEF-')}` : `--grep-invert ${shq('\\[DEF-')}`;
++    const lastFailed = ctx.attempt > 1 ? ' --last-failed' : '';
++    // Separate JUnit/HTML/artifact folders per run (see playwright.config.ts). A retry keeps the same
++    // folder, which is where --last-failed finds the previous attempt's results.
++    const suffix = known ? '-known-defects' : '-gate';
++    return run(`pnpm --fail-if-no-match --filter @finpilot/qa exec playwright test ${grep}${lastFailed}`, {
++      ...this.opts(ctx), env: { ...this.cfg.childEnv, QA_UI_REPORT_SUFFIX: suffix },
++    });
++  }
++
++  /** Post-start smoke: health, viewer login returns a JWT + role, an authenticated read, and a rejected bad login. */
++  async smoke(ctx: StepContext): Promise<void> {
++    const api = this.cfg.apiUrl;
++    const health = await fetch(`${api}/health`, { signal: ctx.signal });
++    if (health.status !== 200) throw new Error(`GET /health -> ${health.status}`);
++
++    const login = await fetch(`${api}/auth/login`, {
++      method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctx.signal,
++      body: JSON.stringify(this.cfg.demo.viewer),
++    });
++    const lb = (await login.json()) as { accessToken?: string; user?: { role?: string } };
++    if (login.status !== 200) throw new Error(`viewer login -> ${login.status}`);
++    if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(lb.accessToken ?? '')) throw new Error('login response has no JWT accessToken');
++    if (lb.user?.role !== 'VIEWER') throw new Error(`expected role VIEWER, got ${lb.user?.role}`);
++
++    const list = await fetch(`${api}/customers?limit=1`, { headers: { Authorization: `Bearer ${lb.accessToken}` }, signal: ctx.signal });
++    const body = (await list.json()) as { data?: unknown[]; meta?: { total?: number } };
++    if (list.status !== 200 || !Array.isArray(body.data) || !(Number(body.meta?.total) > 0)) {
++      throw new Error(`GET /customers -> ${list.status}, data/meta missing or empty`);
++    }
++
++    const bad = await fetch(`${api}/auth/login`, {
++      method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctx.signal,
++      body: JSON.stringify({ email: this.cfg.demo.viewer.email, password: 'definitely-wrong' }),
++    });
++    await bad.arrayBuffer();
++    if (bad.status !== 401) throw new Error(`wrong password -> ${bad.status}, expected 401`);
++    ctx.log.info(`smoke ok: ${body.meta?.total} customers visible to VIEWER`);
++  }
++
++  /**
++   * Run the independent oracle on the brief's §10 fixture and check it against values worked out by hand
++   * from the brief (so a broken oracle cannot silently "pass" everything that is compared with it).
++   */
++  async oracleFixture(ctx: StepContext): Promise<void> {
++    const r = await run(`${this.cfg.python} qa/oracle/oracle.py fixture`, { ...this.opts(ctx), echo: false });
++    const out = JSON.parse(r.stdout);
++    fs.mkdirSync(path.join(this.cfg.qaDir, 'reports'), { recursive: true });
++    fs.writeFileSync(path.join(this.cfg.qaDir, 'reports', 'oracle-fixture.json'), r.stdout);
++    const near = (a: string, b: number, tol: number) => Math.abs(Number(a) - b) <= tol;
++    const checks: [string, boolean][] = [
++      ['AUM 3300 (10x120 + 20x45 + 5x220 + 100x1)', near(out.portfolio.total_mv, 3300, 0.01)],
++      ['cost basis 3100', near(out.portfolio.total_cost, 3100, 0.01)],
++      ['unrealised P&L 200', near(out.portfolio.total_pnl, 200, 0.01)],
++      ['A1 = 2100, A2 = 1200', near(out.portfolio.accounts.A1.mv, 2100, 0.01) && near(out.portfolio.accounts.A2.mv, 1200, 0.01)],
++      ['Equity 69.70 %', near(out.portfolio.allocation_pct.Equity, 2300 / 33, 0.01)],
++      ['Debt 27.27 %', near(out.portfolio.allocation_pct.Debt, 900 / 33, 0.01)],
++      ['Cash 3.03 %', near(out.portfolio.allocation_pct.Cash, 100 / 33, 0.01)],
++      ['goal aggregate = ratio of sums 70 %', near(out.goal_aggregate_ratio_of_sums_pct, 70, 0.01)],
++      ['Education overdue (29 Jun < 30 Jun, 25 % funded)', out.goals.Education.overdue === true],
++      ['Emergency not overdue (equal date, overfunded 120 %)', out.goals.Emergency.overdue === false && near(out.goals.Emergency.funded_pct, 120, 0.01)],
++      ['zero AUM gives no NaN/Infinity', !/NaN|Infinity/.test(JSON.stringify(out.edge.zero_aum_allocation))],
++      ['target <= 0 rejected', out.edge.invalid_target_zero.valid === false && out.edge.invalid_target_negative.valid === false],
++    ];
++    const failed = checks.filter(([, ok]) => !ok).map(([n]) => n);
++    if (failed.length) throw new Error(`oracle fixture mismatches: ${failed.join('; ')}`);
++    ctx.log.info(`oracle fixture: ${checks.length}/${checks.length} hand-computed checks match`);
++  }
++
++  /** Constant-rate read mix (qa/perf/load.mjs steady); asserts error rate and p95 against configured thresholds. */
++  async perfSteady(ctx: StepContext): Promise<void> {
++    const { durationSec, rps, maxErrorRatePct, maxP95Ms } = this.cfg.perf;
++    const r = await run(`node perf/load.mjs steady ${durationSec} ${rps}`, { ...this.opts(ctx, this.cfg.qaDir), echo: false });
++    const raw = /raw: (\S+)/.exec(r.stdout)?.[1];
++    if (!raw) throw new Error('load.mjs did not report its raw result file');
++    const { summary } = JSON.parse(fs.readFileSync(path.join(this.cfg.qaDir, raw), 'utf8'));
++    const total = Number(summary.total);
++    const ok = Number(summary.statusCounts?.['200'] ?? 0);
++    const errPct = total ? ((total - ok) / total) * 100 : 100;
++    const p95 = Number(summary.latencyMs200?.p95);
++    ctx.log.info(`perf steady: n=${total}, non-200=${(errPct).toFixed(2)} %, p50=${summary.latencyMs200?.p50} ms, p95=${p95} ms (raw ${raw})`);
++    const problems: string[] = [];
++    if (total === 0) problems.push('no requests completed');
++    if (errPct > maxErrorRatePct) problems.push(`error rate ${errPct.toFixed(2)} % > ${maxErrorRatePct} %`);
++    if (!(p95 <= maxP95Ms)) problems.push(`p95 ${p95} ms > ${maxP95Ms} ms`);
++    if (problems.length) throw new Error(`perf thresholds breached: ${problems.join('; ')}`);
++  }
++}
+diff --git a/qa/framework/modules/services.ts b/qa/framework/modules/services.ts
+new file mode 100644
+index 0000000..ad34dbe
+--- /dev/null
++++ b/qa/framework/modules/services.ts
+@@ -0,0 +1,113 @@
++// Hosting the system under test locally: build + start the NestJS API and the Next.js web app
++// as background processes, wait for readiness, and register their shutdown as suite teardown.
++// If the port is already taken the step fails with a clear message: another application is never
++// mistaken for FinPilot, and a FinPilot server the suite did not start is reused only with
++// QA_REUSE_RUNNING=1 (it may run different code than this checkout).
++import path from 'node:path';
++import type { QaConfig } from '../config.ts';
++import type { StepContext } from '../core/types.ts';
++import { describePage, run, startService, waitForHttp } from '../core/shell.ts';
++
++/** FinPilot web pages carry `<title>FinPilot — ...</title>` (apps/web/src/app/layout.tsx). */
++const isFinPilotPage = (body: string) => /<title>[^<]*FinPilot/i.test(body);
++/** FinPilot API health: {"status":"ok", ...} (apps/api health controller). */
++const isFinPilotHealth = (body: string) => /"status"\s*:\s*"ok"/.test(body);
++
++type Probe = { state: 'free' } | { state: 'finpilot' } | { state: 'other'; what: string };
++
++export class AppServices {
++  private readonly cfg: QaConfig;
++  constructor(cfg: QaConfig) { this.cfg = cfg; }
++
++  get apiHealthUrl(): string { return `${this.cfg.apiUrl}/health`; }
++  get webLoginUrl(): string { return `${this.cfg.webUrl}/login`; }
++
++  /** What answers on a URL: nothing, FinPilot, or some other application. */
++  private async probe(url: string, isOurs: (body: string) => boolean): Promise<Probe> {
++    try {
++      const r = await fetch(url, { signal: AbortSignal.timeout(5_000) });
++      const body = await r.text();
++      if (r.ok && isOurs(body)) return { state: 'finpilot' };
++      return { state: 'other', what: `HTTP ${r.status}, ${describePage(body)}` };
++    } catch {
++      return { state: 'free' };
++    }
++  }
++
++  /**
++   * A FinPilot server this suite did not start: reuse only when explicitly allowed. It could be a
++   * stale build, another checkout or a mutation experiment, and the results would then describe
++   * code other than the commit under test.
++   */
++  private reuseOrRefuse(ctx: StepContext, name: string, url: string): void {
++    if (this.cfg.reuseRunning) {
++      ctx.log.warn(`FinPilot ${name} already answers on ${url} - reusing it (QA_REUSE_RUNNING=1; not started or stopped by the suite)`);
++      return;
++    }
++    throw new Error(
++      `A FinPilot ${name} is already running on ${new URL(url).host}, but this suite did not start it, so it may run\n` +
++      `  different code than this checkout (another clone, an old build or a mutation experiment).\n` +
++      `  Stop it so the suite can start its own, or set QA_REUSE_RUNNING=1 to test it anyway (or use --mode external).`);
++  }
++
++  private portTaken(name: string, url: string, what: string, envVar: string, alt: string): Error {
++    return new Error(
++      `${new URL(url).host} is already used by a different application (${what}), not the FinPilot ${name}.\n` +
++      `  Stop that application, or run FinPilot on another port: ${envVar}=${alt} node qa/framework/run.ts ...`);
++  }
++
++  /** Wait for an API started elsewhere (docker / external modes) and check it is FinPilot. */
++  async waitForApi(ctx: StepContext, timeoutMs = 180_000): Promise<void> {
++    await waitForHttp(this.apiHealthUrl, { timeoutMs, signal: ctx.signal, acceptBody: isFinPilotHealth });
++  }
++
++  async waitForWeb(ctx: StepContext, timeoutMs = 240_000): Promise<void> {
++    await waitForHttp(this.webLoginUrl, { timeoutMs, signal: ctx.signal, acceptBody: isFinPilotPage });
++  }
++
++  /** local mode: `nest build`, then `node dist/main` in the background. */
++  async startApi(ctx: StepContext): Promise<void> {
++    const found = await this.probe(this.apiHealthUrl, isFinPilotHealth);
++    if (found.state === 'finpilot') return this.reuseOrRefuse(ctx, 'API', this.cfg.apiUrl);
++    if (found.state === 'other') {
++      throw this.portTaken('API', this.cfg.apiUrl, found.what, 'QA_API_URL', 'http://localhost:3101/api/v1');
++    }
++    const apiDir = path.join(this.cfg.repoRoot, 'apps', 'api');
++    await run('pnpm build', { cwd: apiDir, env: this.cfg.childEnv, logFile: ctx.logFile, signal: ctx.signal, echo: false });
++    const port = new URL(this.cfg.apiUrl).port || '3001';
++    const svc = startService('api', 'node dist/main', {
++      cwd: apiDir,
++      env: { ...this.cfg.childEnv, PORT: port, NODE_ENV: this.cfg.childEnv.NODE_ENV ?? 'development' },
++      logFile: path.join(ctx.reportsDir, 'logs', 'api-server.log'),
++    });
++    ctx.onTeardown('stop api', () => (this.cfg.keepUp ? undefined : svc.stop()));
++    try {
++      await waitForHttp(this.apiHealthUrl, { timeoutMs: 120_000, signal: ctx.signal, service: svc, acceptBody: isFinPilotHealth });
++    } catch (e) {
++      await svc.stop(); // do not leave a half-started server behind before a retry
++      throw e;
++    }
++  }
++
++  /** local mode: start the web app (default `next dev`; override with QA_WEB_CMD). */
++  async startWeb(ctx: StepContext): Promise<void> {
++    const found = await this.probe(this.webLoginUrl, isFinPilotPage);
++    if (found.state === 'finpilot') return this.reuseOrRefuse(ctx, 'web app', this.cfg.webUrl);
++    if (found.state === 'other') {
++      throw this.portTaken('web app', this.cfg.webUrl, found.what, 'QA_WEB_URL', 'http://localhost:3100');
++    }
++    const port = new URL(this.cfg.webUrl).port || '3000';
++    const svc = startService('web', this.cfg.webCommand, {
++      cwd: this.cfg.repoRoot,
++      env: { ...this.cfg.childEnv, PORT: port },
++      logFile: path.join(ctx.reportsDir, 'logs', 'web-server.log'),
++    });
++    ctx.onTeardown('stop web', () => (this.cfg.keepUp ? undefined : svc.stop()));
++    try {
++      await waitForHttp(this.webLoginUrl, { timeoutMs: 240_000, signal: ctx.signal, service: svc, acceptBody: isFinPilotPage });
++    } catch (e) {
++      await svc.stop();
++      throw e;
++    }
++  }
++}
+diff --git a/qa/framework/run.ts b/qa/framework/run.ts
+new file mode 100644
+index 0000000..65b38f8
+--- /dev/null
++++ b/qa/framework/run.ts
+@@ -0,0 +1,90 @@
++// CLI for the QA orchestrator.
++//
++//   node qa/framework/run.ts [options]          (Node >= 22.18 runs TypeScript directly)
++//   pnpm --filter @finpilot/qa suite [options]
++//
++// Options:
++//   --mode docker|local|external   how the stack is hosted (default docker, or $QA_MODE)
++//   --group gate,ui                run only steps in these groups (+ their dependencies)
++//   --only api:gate,ui:gate        run only these steps (+ their dependencies)
++//   --skip perf:steady             never run these steps (dependants are skipped)
++//   --retries N                    override every step's retry count
++//   --fail-fast                    stop scheduling steps after the first build-failing failure
++//   --keep-up                      leave containers/servers running afterwards
++//   --no-install                   skip `pnpm install --frozen-lockfile`
++//   --perf-duration SEC            duration of perf:steady
++//   --headed                       show the browser during the Playwright steps
++//   --slowmo MS                    pause MS milliseconds after every browser action (use with --headed)
++//   --list                         print the execution plan and exit
++//
++// Exit code: 0 when every build-failing step passed, 1 otherwise, 2 on usage errors.
++import { parseArgs } from 'node:util';
++import { loadConfig, type Mode } from './config.ts';
++import { FinPilotSuite } from './suites/FinPilotSuite.ts';
++
++const csv = (v?: string) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : undefined);
++
++async function main(): Promise<number> {
++  const { values } = parseArgs({
++    options: {
++      mode: { type: 'string' },
++      group: { type: 'string' },
++      only: { type: 'string' },
++      skip: { type: 'string' },
++      retries: { type: 'string' },
++      'fail-fast': { type: 'boolean' },
++      'keep-up': { type: 'boolean' },
++      'no-install': { type: 'boolean' },
++      'perf-duration': { type: 'string' },
++      headed: { type: 'boolean' },
++      slowmo: { type: 'string' },
++      list: { type: 'boolean' },
++      help: { type: 'boolean', short: 'h' },
++    },
++    strict: true,
++  });
++  if (values.help) {
++    console.log('usage: node qa/framework/run.ts [--mode docker|local|external] [--group g1,g2] [--only s1,s2] ' +
++      '[--skip s1] [--retries N] [--fail-fast] [--keep-up] [--no-install] [--perf-duration SEC] ' +
++      '[--headed] [--slowmo MS] [--list]');
++    return 0;
++  }
++  // Read by playwright.config.ts through the environment every child process inherits.
++  if (values.headed) process.env.QA_HEADED = '1';
++  if (values.slowmo) process.env.QA_SLOWMO = values.slowmo;
++
++  const cfg = loadConfig({
++    mode: values.mode as Mode | undefined,
++    install: values['no-install'] ? false : undefined,
++    keepUp: values['keep-up'] ? true : undefined,
++    perfDurationSec: values['perf-duration'] ? Number(values['perf-duration']) : undefined,
++  });
++  const suite = new FinPilotSuite(cfg, { failFast: Boolean(values['fail-fast']) });
++  const filter = {
++    groups: csv(values.group),
++    only: csv(values.only),
++    skip: csv(values.skip),
++    retries: values.retries !== undefined ? Number(values.retries) : undefined,
++  };
++
++  if (values.list) {
++    const plan = suite.plan(filter);
++    console.log(`${suite.name} (mode=${cfg.mode}) - ${plan.length} steps:\n`);
++    plan.forEach((s, i) => {
++      const deps = s.dependsOn?.length ? ` <- ${s.dependsOn.join(', ')}` : '';
++      const flags = [s.failsBuild === false && 'report-only', s.alwaysRun && 'alwaysRun',
++        filter.skip?.includes(s.name) && 'SKIP'].filter(Boolean).join(', ');
++      console.log(`${String(i + 1).padStart(3)}. ${s.name.padEnd(20)} [${(s.groups ?? ['default']).join(',')}]` +
++        `${flags ? ` (${flags})` : ''}${deps}\n       ${s.description ?? ''}`);
++    });
++    return 0;
++  }
++
++  const result = await suite.run(filter);
++  return result.success ? 0 : 1;
++}
++
++main().then(
++  (code) => { process.exitCode = code; },
++  (e) => { console.error(e instanceof Error ? e.message : e); process.exitCode = 2; },
++);
+diff --git a/qa/framework/suites/FinPilotSuite.ts b/qa/framework/suites/FinPilotSuite.ts
+new file mode 100644
+index 0000000..abdaef0
+--- /dev/null
++++ b/qa/framework/suites/FinPilotSuite.ts
+@@ -0,0 +1,209 @@
++// The full FinPilot qualification run as one dependent, sequential suite.
++//
++// Step graph (-> = dependsOn). A step whose dependency failed is SKIPPED, independent steps still run.
++//
++//   env:preflight ─> deps:install ─> build:shared ─┬─> static:lint
++//                                                  ├─> static:type-check
++//                                                  ├─> unit:api ─────────────┐
++//                                                  └─> unit:web              │
++//   env:preflight ─> infra:up ─> db:reset ─> api:start ─> smoke             │
++//                                  │            │           └─> api:gate <───┘ (also needs sql + e2e)
++//                                  ├─> api:e2e-existing ────────┘
++//                                  └─> db:sql-assertions ───────┘
++//   env:preflight ─> finance:oracle ────────────────────────────┘
++//   api:gate ─> db:reset:defects ─> api:known-defects             (report-only)
++//   api:start ─> web:start ──┐
++//   api:start ─> db:reset:ui ┴─> ui:gate ─> ui:known-defects      (report-only)
++//   smoke ─> perf:steady                                          (report-only)
++//   diagnostics:collect                                           (alwaysRun)
++//
++// "gate" steps decide the exit code (PR gate). [DEF-xxx] reproductions are report-only while the
++// defects are open, exactly as in qa/scripts/docker-qa.sh and .github/workflows/qa.yml.
++import fs from 'node:fs';
++import path from 'node:path';
++import { BaseSuite, type SuiteSettings } from '../core/BaseSuite.ts';
++import { sleep } from '../core/shell.ts';
++import type { StepContext } from '../core/types.ts';
++import type { QaConfig } from '../config.ts';
++import { preflight, TOOLBOX_KEY } from '../modules/environment.ts';
++import { DockerCompose } from '../modules/docker.ts';
++import { Database } from '../modules/database.ts';
++import { AppServices } from '../modules/services.ts';
++import { Runners } from '../modules/runners.ts';
++
++const MIN = 60_000;
++
++export class FinPilotSuite extends BaseSuite {
++  readonly name = 'finpilot-qualification';
++
++  private readonly cfg: QaConfig;
++  private readonly docker: DockerCompose;
++  private readonly db: Database;
++  private readonly apps: AppServices;
++  private readonly tests: Runners;
++
++  constructor(cfg: QaConfig, settings: Partial<SuiteSettings> = {}) {
++    super({ reportsDir: cfg.reportsDir, defaultRetries: 1, defaultRetryDelayMs: 3_000, ...settings });
++    this.cfg = cfg;
++    this.docker = new DockerCompose(cfg);
++    this.db = new Database(cfg);
++    this.apps = new AppServices(cfg);
++    this.tests = new Runners(cfg);
++  }
++
++  /** Wait out the API's global rate-limit window so a large API suite does not start throttled. */
++  private cooldown = async (ctx: StepContext) => {
++    if (this.cfg.throttleCooldownSec <= 0) return;
++    ctx.log.info(`waiting ${this.cfg.throttleCooldownSec}s for the API rate-limit window (100 req/min) to reset`);
++    await sleep(this.cfg.throttleCooldownSec * 1000, ctx.signal);
++  };
++
++  /** Fresh database before a retry, so a retried test suite never sees the previous attempt's writes. */
++  private resetBeforeRetry = async (ctx: StepContext) => {
++    ctx.log.warn('resetting the database before retry');
++    await this.db.reset(ctx);
++    await this.cooldown(ctx);
++  };
++
++  protected define(): void {
++    const { cfg } = this;
++    const setup = cfg.install ? 'deps:install' : 'env:preflight';
++
++    // ── setup ──────────────────────────────────────────────────────────────
++    this.step('env:preflight', async (ctx) => {
++      ctx.state.set(TOOLBOX_KEY, await preflight(cfg, ctx));
++    }, { description: 'check tools, write environment manifest', groups: ['setup', 'gate'], retries: 0 });
++
++    this.step('deps:install', (ctx) => this.tests.pnpm(ctx, 'install --frozen-lockfile'), {
++      description: 'pnpm install --frozen-lockfile', dependsOn: ['env:preflight'], groups: ['setup', 'gate'],
++      enabled: cfg.install, retries: 2, retryDelayMs: 10_000, timeoutMs: 20 * MIN,
++    });
++
++    this.step('build:shared', (ctx) => this.tests.pnpm(ctx, '--filter @finpilot/shared build'), {
++      description: 'build @finpilot/shared contracts', dependsOn: [setup], groups: ['setup', 'gate'],
++    });
++
++    // ── static + unit (no running stack needed) ────────────────────────────
++    this.step('static:lint', (ctx) => this.tests.pnpm(ctx, 'lint'), {
++      description: 'oxlint + eslint', dependsOn: ['build:shared'], groups: ['static', 'gate'], retries: 0,
++    });
++    this.step('static:type-check', (ctx) => this.tests.pnpm(ctx, 'type-check'), {
++      description: 'tsc --noEmit in every package', dependsOn: ['build:shared'], groups: ['static', 'gate'], retries: 0,
++    });
++    this.step('unit:api', (ctx) => this.tests.unitGate(ctx, 'api', 'api-unit-junit.xml'), {
++      description: 'API unit tests (gate subset)', dependsOn: ['build:shared'], groups: ['unit', 'gate'],
++    });
++    this.step('unit:web', (ctx) => this.tests.unitGate(ctx, '@finpilot/web', 'web-unit-junit.xml'), {
++      description: 'web unit tests (gate subset)', dependsOn: ['build:shared'], groups: ['unit', 'gate'],
++    });
++
++    // ── infrastructure + hosting ───────────────────────────────────────────
++    this.step('infra:up', async (ctx) => {
++      if (cfg.mode === 'docker') {
++        await this.docker.up(ctx, ['postgres', 'api', 'web']);
++        ctx.onTeardown('docker compose down', () => (cfg.keepUp ? undefined : this.docker.down(ctx)));
++      } else if (cfg.mode === 'local' && (await this.tryStartLocalPostgres(ctx))) {
++        ctx.log.info('started the postgres container only; API and web run on the host');
++      }
++      await this.db.ping(ctx);
++    }, {
++      description: `bring up infrastructure (mode=${cfg.mode})`, dependsOn: ['env:preflight'],
++      groups: ['infra', 'gate'], retries: 2, retryDelayMs: 5_000, timeoutMs: 30 * MIN,
++    });
++
++    this.step('db:reset', (ctx) => this.db.reset(ctx).then(() => undefined), {
++      description: 'drop schema, migrate, seed', dependsOn: ['infra:up', 'build:shared'],
++      groups: ['db', 'gate'], retries: 2, timeoutMs: 10 * MIN,
++    });
++
++    this.step('api:start', (ctx) => (cfg.mode === 'local' ? this.apps.startApi(ctx) : this.apps.waitForApi(ctx)), {
++      description: 'host the API and wait for /health', dependsOn: ['db:reset'], groups: ['infra', 'gate'],
++      retries: 2, retryDelayMs: 5_000, timeoutMs: 10 * MIN,
++    });
++
++    this.step('smoke', (ctx) => this.tests.smoke(ctx), {
++      description: 'health, login, authenticated read, rejected login', dependsOn: ['api:start'],
++      groups: ['smoke', 'gate'], retries: 3, retryDelayMs: 2_000, timeoutMs: 2 * MIN,
++    });
++
++    // ── gate: data, finance and API ───────────────────────────────────────
++    this.step('api:e2e-existing', (ctx) => this.tests.pnpm(ctx, '--fail-if-no-match --filter api test:e2e'), {
++      description: 'product e2e suite (not run by the product CI)', dependsOn: ['db:reset'], groups: ['api', 'gate'],
++      beforeRetry: this.resetBeforeRetry,
++    });
++
++    this.step('finance:oracle', (ctx) => this.tests.oracleFixture(ctx), {
++      description: 'independent oracle vs hand-computed §10 fixture', dependsOn: ['env:preflight'],
++      groups: ['finance', 'gate'], retries: 0,
++    });
++
++    this.step('db:sql-assertions', async (ctx) => {
++      const rows = await this.db.assertions(ctx);
++      fs.writeFileSync(path.join(ctx.reportsDir, 'sql-assertions.json'), JSON.stringify(rows, null, 2));
++      for (const r of rows) ctx.log.info(`${r.id} ${r.violations === 0 ? 'ok  ' : 'FAIL'} ${r.description} (${r.violations})`);
++      const bad = rows.filter((r) => r.violations !== 0);
++      if (bad.length) throw new Error(`SQL assertions with violations: ${bad.map((r) => `${r.id}=${r.violations}`).join(', ')}`);
++    }, { description: 'independent SQL data-integrity checks', dependsOn: ['db:reset'], groups: ['db', 'gate'], retries: 0 });
++
++    this.step('api:gate', async (ctx) => {
++      await this.cooldown(ctx);
++      await this.tests.apiSuite(ctx, true);
++    }, {
++      description: 'black-box API suite without [DEF-xxx] reproductions',
++      dependsOn: ['smoke', 'unit:api', 'api:e2e-existing', 'db:sql-assertions', 'finance:oracle'],
++      groups: ['api', 'gate'], beforeRetry: this.resetBeforeRetry, timeoutMs: 20 * MIN,
++    });
++
++    // ── known defects (report-only while the defects are open) ─────────────
++    this.step('db:reset:defects', (ctx) => this.db.reset(ctx).then(() => undefined), {
++      description: 'fresh DB for the known-defect API run', dependsOn: ['api:gate'], groups: ['db', 'known-defects'], retries: 2,
++    });
++    this.step('api:known-defects', async (ctx) => {
++      await this.cooldown(ctx);
++      await this.tests.apiSuite(ctx, false);
++    }, {
++      description: 'full API suite incl. [DEF-xxx] reproductions', dependsOn: ['db:reset:defects'],
++      groups: ['api', 'known-defects'], failsBuild: false, retries: 0, timeoutMs: 20 * MIN,
++    });
++
++    // ── UI (Playwright, page-object model) ─────────────────────────────────
++    this.step('web:start', (ctx) => (cfg.mode === 'local' ? this.apps.startWeb(ctx) : this.apps.waitForWeb(ctx)), {
++      description: 'host the web app and wait for /login', dependsOn: ['api:start'], groups: ['infra', 'ui'],
++      retries: 2, retryDelayMs: 5_000, timeoutMs: 10 * MIN,
++    });
++    this.step('db:reset:ui', (ctx) => this.db.reset(ctx).then(() => undefined), {
++      description: 'fresh DB for the UI run', dependsOn: ['api:start'], groups: ['db', 'ui'], retries: 2,
++    });
++    this.step('ui:gate', (ctx) => this.tests.uiSuite(ctx, false), {
++      description: 'Playwright E2E without [DEF-xxx] (retries re-run only failed tests)',
++      dependsOn: ['web:start', 'db:reset:ui'], groups: ['ui', 'gate'], retries: 1, timeoutMs: 20 * MIN,
++    });
++    this.step('ui:known-defects', (ctx) => this.tests.uiSuite(ctx, true), {
++      description: 'Playwright [DEF-xxx] reproductions', dependsOn: ['ui:gate'], groups: ['ui', 'known-defects'],
++      failsBuild: false, retries: 0, timeoutMs: 20 * MIN,
++    });
++
++    // ── performance (laptop numbers: report-only, never an SLA) ────────────
++    this.step('perf:steady', async (ctx) => {
++      await this.cooldown(ctx);
++      await this.tests.perfSteady(ctx);
++    }, {
++      description: `steady read mix ${cfg.perf.durationSec}s @ ${cfg.perf.rps} rps`, dependsOn: ['smoke'],
++      groups: ['perf'], failsBuild: false, retries: 0, timeoutMs: cfg.perf.durationSec * 1000 + 5 * MIN,
++    });
++
++    // ── always: collect evidence ───────────────────────────────────────────
++    this.step('diagnostics:collect', async (ctx) => {
++      if (cfg.mode === 'docker') await this.docker.saveLogs(path.join(ctx.reportsDir, 'logs', 'docker-compose.log'));
++      ctx.log.info(`reports in ${ctx.reportsDir} (step logs in ${path.join(ctx.reportsDir, 'logs')})`);
++    }, { description: 'save service logs', groups: ['setup'], alwaysRun: true, retries: 0, failsBuild: false });
++  }
++
++  /** local mode convenience: if Docker exists, start only the postgres container. */
++  private async tryStartLocalPostgres(ctx: StepContext): Promise<boolean> {
++    const tb = ctx.state.get(TOOLBOX_KEY) as { docker: boolean } | undefined;
++    if (!tb?.docker || process.env.QA_LOCAL_PG === 'host') return false;
++    await this.docker.up(ctx, ['postgres'], false);
++    return true;
++  }
++}
+diff --git a/qa/lib/oracle.ts b/qa/lib/oracle.ts
+index 80b42a6..7e2852f 100644
+--- a/qa/lib/oracle.ts
++++ b/qa/lib/oracle.ts
+@@ -7,16 +7,18 @@ import { logStep } from './log';
+ const here = path.dirname(fileURLToPath(import.meta.url));
+ export const ORACLE = process.env.QA_ORACLE ?? path.resolve(here, '../oracle/oracle.py');
+ export const CSV_DIR = path.resolve(here, '../../db/seed/data');
++// On Windows `python3` is usually only the Microsoft Store stub ("Python was not found"); use `python`.
++export const PYTHON = process.env.QA_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
+ 
+ export function oracleCustomers(asOf: string): Record<string, any> {
+   logStep(`oracle: computing all-customer snapshot from seed CSVs (as of ${asOf})`);
+-  const out = JSON.parse(execFileSync('python3', [ORACLE, 'customers', CSV_DIR, asOf], { maxBuffer: 64e6 }).toString());
++  const out = JSON.parse(execFileSync(PYTHON, [ORACLE, 'customers', CSV_DIR, asOf], { maxBuffer: 64e6 }).toString());
+   logStep(`oracle: got expected values for ${Object.keys(out).length} customers`);
+   return out;
+ }
+ export function oracleFixture(): any {
+   logStep('oracle: computing the brief\'s standalone fixture (as of 2026-06-30)');
+-  return JSON.parse(execFileSync('python3', [ORACLE, 'fixture']).toString());
++  return JSON.parse(execFileSync(PYTHON, [ORACLE, 'fixture']).toString());
+ }
+ export const serverToday = () => new Date().toISOString().slice(0, 10);
+ export const addDays = (iso: string, d: number) =>
+diff --git a/qa/package.json b/qa/package.json
+index ecdca00..281ccd4 100644
+--- a/qa/package.json
++++ b/qa/package.json
+@@ -10,10 +10,19 @@
+     "test:sql": "psql -d \"${DATABASE_URL:-postgresql://finpilot:finpilot@localhost:5432/finpilot}\" -f oracle/assertions.sql",
+     "test:ui": "playwright test",
+     "test:gate": "vitest run --config vitest.config.ts -t \"^(?!.*\\[DEF-).*$\"",
+-    "perf:steady": "node perf/load.mjs steady 60 1.5"
++    "perf:steady": "node perf/load.mjs steady 60 1.5",
++    "suite": "node framework/run.ts",
++    "suite:list": "node framework/run.ts --list",
++    "suite:gate": "node framework/run.ts --group gate",
++    "suite:ui": "node framework/run.ts --group ui",
++    "test:framework": "node --test framework/__tests__/BaseSuite.test.ts"
++  },
++  "engines": {
++    "node": ">=22.18.0"
+   },
+   "devDependencies": {
+     "@playwright/test": "1.63.0",
++    "@types/node": "^24.0.0",
+     "vitest": "^4.1.0"
+   }
+ }
+diff --git a/qa/playwright.config.ts b/qa/playwright.config.ts
+index 45164b6..a298cd4 100644
+--- a/qa/playwright.config.ts
++++ b/qa/playwright.config.ts
+@@ -1,19 +1,31 @@
+ import { defineConfig } from '@playwright/test';
+ 
+-// UI E2E against a running web app (QA_WEB_URL, default http://localhost:3000) + API + seeded DB.
++// UI E2E (page-object model) against a running web app (QA_WEB_URL, default http://localhost:3000) + API + seeded DB.
+ // Uses the locally installed Chrome (PW_CHROME_PATH) when the bundled Chromium is unavailable.
++const suffix = process.env.QA_UI_REPORT_SUFFIX ?? '';
++// Watch mode: QA_HEADED=1 opens a visible browser window; QA_SLOWMO=<ms> pauses after every action
++// so each click and keystroke can be followed. Headless (CI default) otherwise.
++const headed = process.env.QA_HEADED === '1';
++const slowMo = Number(process.env.QA_SLOWMO ?? 0);
++
+ export default defineConfig({
+-  testDir: 'ui',
++  testDir: 'ui/specs',          // page objects in ui/pages, fixtures in ui/fixtures, data in ui/data
+   workers: 1,
+   timeout: 90_000,
+   expect: { timeout: 15_000 },
+   retries: 0,
+-  reporter: [['list'], ['junit', { outputFile: 'reports/ui-junit.xml' }], ['html', { outputFolder: 'reports/ui-html', open: 'never' }]],
++  // QA_UI_REPORT_SUFFIX lets the orchestrator keep one report set per run (e.g. -gate, -known-defects)
++  // instead of each Playwright invocation overwriting the previous one's JUnit, HTML and artifacts.
++  reporter: [['list'], ['junit', { outputFile: `reports/ui-junit${suffix}.xml` }], ['html', { outputFolder: `reports/ui-html${suffix}`, open: 'never' }]],
+   use: {
+     baseURL: process.env.QA_WEB_URL ?? 'http://localhost:3000',
+     screenshot: 'on',
+     trace: 'retain-on-failure',
+-    launchOptions: process.env.PW_CHROME_PATH ? { executablePath: process.env.PW_CHROME_PATH } : {},
++    headless: !headed,
++    launchOptions: {
++      ...(process.env.PW_CHROME_PATH ? { executablePath: process.env.PW_CHROME_PATH } : {}),
++      ...(slowMo > 0 ? { slowMo } : {}),
++    },
+   },
+-  outputDir: 'reports/ui-artifacts',
++  outputDir: `reports/ui-artifacts${suffix}`,
+ });
+diff --git a/qa/tsconfig.json b/qa/tsconfig.json
+new file mode 100644
+index 0000000..3472e24
+--- /dev/null
++++ b/qa/tsconfig.json
+@@ -0,0 +1,20 @@
++{
++  // Editor / type-check config of the QA package (framework, page objects, specs).
++  // Nothing is compiled: Node >= 22.18 runs qa/framework directly (type stripping), and
++  // Vitest / Playwright transpile the tests themselves. Check with: npx tsc -p qa/tsconfig.json
++  "extends": "../tsconfig.base.json",
++  "compilerOptions": {
++    "target": "ES2023",
++    "lib": ["ES2023", "DOM"],
++    "module": "NodeNext",
++    "moduleResolution": "NodeNext",
++    "types": ["node"],
++    "noEmit": true,
++    // Imports use explicit .ts extensions, which Node's type stripping requires.
++    "allowImportingTsExtensions": true,
++    // Only syntax Node can strip (no enums, namespaces or parameter properties).
++    "erasableSyntaxOnly": true,
++    "verbatimModuleSyntax": true
++  },
++  "include": ["framework/**/*.ts", "ui/**/*.ts", "playwright.config.ts"]
++}
+diff --git a/qa/ui/data/goals.ts b/qa/ui/data/goals.ts
+new file mode 100644
+index 0000000..920e807
+--- /dev/null
++++ b/qa/ui/data/goals.ts
+@@ -0,0 +1,19 @@
++// Goal form inputs used by the UI specs. Amounts are strings because they are typed into inputs.
++export interface GoalInput {
++  name: string;
++  /** Goal type option value as rendered in the form's <select>, e.g. TRAVEL or EDUCATION. */
++  type: string;
++  targetAmount: string;
++  funded?: string;
++  targetDate: string;
++}
++
++/** ISO date (yyyy-mm-dd) `days` from now on the real clock - the clock the API validates against. */
++export const isoDateFromToday = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
++
++export const goals = {
++  /** Funded (1500) above target (1000): valid per brief §10 and accepted by the API. */
++  overfunded: (): GoalInput => ({ name: 'UI overfunded', type: 'TRAVEL', targetAmount: '1000', funded: '1500', targetDate: '2030-01-01' }),
++  /** Target date yesterday: the API rejects it with 422. */
++  pastDated: (): GoalInput => ({ name: 'UI past date', type: 'TRAVEL', targetAmount: '1000', targetDate: isoDateFromToday(-1) }),
++};
+diff --git a/qa/ui/data/imports.ts b/qa/ui/data/imports.ts
+new file mode 100644
+index 0000000..e0242fe
+--- /dev/null
++++ b/qa/ui/data/imports.ts
+@@ -0,0 +1,13 @@
++// CSV builders for the admin import specs. Every call gets a unique id prefix, so reruns never collide.
++export const TX_HEADER = 'transaction_id,account_id,instrument_id,transaction_type,trade_date,quantity,price,amount,status';
++
++/**
++ * Two rows for account A00002: `<id>A` is valid, `<id>B` references unknown instrument I9999
++ * and must be rejected with its id listed in the reconciliation.
++ */
++export function mixedValidAndInvalidCsv(id = `UIE${Date.now()}`) {
++  const csv = `${TX_HEADER}\n`
++    + `${id}A,A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED\n`
++    + `${id}B,A00002,I9999,BUY,2026-08-01,1,10,10,SETTLED\n`;
++  return { id, validId: `${id}A`, rejectedId: `${id}B`, csv };
++}
+diff --git a/qa/ui/data/oracle.ts b/qa/ui/data/oracle.ts
+new file mode 100644
+index 0000000..6713d16
+--- /dev/null
++++ b/qa/ui/data/oracle.ts
+@@ -0,0 +1,28 @@
++// Expected financial values for UI checks come from the independent oracle (qa/oracle/oracle.py),
++// computed from the seed CSVs - never from the application's own API or UI.
++import { execFileSync } from 'node:child_process';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { logStep } from '../../lib/log.ts';
++
++const here = path.dirname(fileURLToPath(import.meta.url));
++const ORACLE = path.resolve(here, '../../oracle/oracle.py');
++const SEED_CSV = path.resolve(here, '../../../db/seed/data');
++const PYTHON = process.env.QA_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
++
++type OracleCustomers = Record<string, { portfolio: { total_mv: string } }>;
++let cached: OracleCustomers | undefined;
++
++/** Per-customer oracle results as of today (computed once per worker, on first use). */
++export function oracleCustomers(): OracleCustomers {
++  if (!cached) logStep('UI E2E: computing oracle snapshot once for the whole run');
++  cached ??= JSON.parse(
++    execFileSync(PYTHON, [ORACLE, 'customers', SEED_CSV, new Date().toISOString().slice(0, 10)]).toString(),
++  ) as OracleCustomers;
++  return cached;
++}
++
++/** Display format of an INR amount: Indian grouping, 2 decimals, rounded once (e.g. 2,63,088.48). */
++export const inrText = (v: string) =>
++  new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
++    .format(Math.round(Number(v) * 100) / 100);
+diff --git a/qa/ui/data/users.ts b/qa/ui/data/users.ts
+new file mode 100644
+index 0000000..893c366
+--- /dev/null
++++ b/qa/ui/data/users.ts
+@@ -0,0 +1,14 @@
++// Local demo credentials from the FinPilot README (assignment evaluation only).
++// Override with QA_VIEWER_EMAIL / QA_VIEWER_PASSWORD / QA_ADMIN_EMAIL / QA_ADMIN_PASSWORD.
++export type Role = 'viewer' | 'admin';
++
++export const USERS: Record<Role, { email: string; password: string }> = {
++  viewer: {
++    email: process.env.QA_VIEWER_EMAIL ?? 'viewer@finpilot.test',
++    password: process.env.QA_VIEWER_PASSWORD ?? 'Viewer#2026',
++  },
++  admin: {
++    email: process.env.QA_ADMIN_EMAIL ?? 'admin@finpilot.test',
++    password: process.env.QA_ADMIN_PASSWORD ?? 'Admin#2026',
++  },
++};
+diff --git a/qa/ui/finpilot.spec.ts b/qa/ui/finpilot.spec.ts
+deleted file mode 100644
+index 603e6f7..0000000
+--- a/qa/ui/finpilot.spec.ts
++++ /dev/null
+@@ -1,126 +0,0 @@
+-import { test, expect, type Page } from '@playwright/test';
+-import { execFileSync } from 'node:child_process';
+-import path from 'node:path';
+-import { fileURLToPath } from 'node:url';
+-import { logStep } from '../lib/log';
+-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+-
+-const ORACLE = path.resolve(__dirname, '../oracle/oracle.py');
+-const CSV = path.resolve(__dirname, '../../db/seed/data');
+-logStep('UI E2E: computing oracle snapshot once for the whole run');
+-const oracle = JSON.parse(execFileSync('python3', [ORACLE, 'customers', CSV, new Date().toISOString().slice(0, 10)]).toString());
+-const inrText = (v: string) => new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+-  .format(Math.round(Number(v) * 100) / 100);
+-
+-async function login(page: Page, who: 'viewer' | 'admin') {
+-  logStep(`UI: logging in as ${who}`);
+-  const pw = who === 'viewer' ? 'Viewer#2026' : 'Admin#2026';
+-  await page.goto('/login');
+-  await page.getByLabel('Email').fill(`${who}@finpilot.test`);
+-  await page.getByLabel('Password').fill(pw);
+-  await page.locator('button[type="submit"]').click();
+-  await expect(page.getByRole('heading', { level: 1, name: 'Customers' })).toBeVisible();
+-  logStep(`UI: ${who} is signed in and on the Customers page`);
+-}
+-
+-test('UI-E2E-01 viewer logs in and lands on Customers', async ({ page }) => {
+-  await login(page, 'viewer');
+-  await expect(page).toHaveURL(/\/customers/);
+-});
+-
+-test('UI-E2E-02 wrong password shows an error and stays on login', async ({ page }) => {
+-  await page.goto('/login');
+-  await page.getByLabel('Email').fill('viewer@finpilot.test');
+-  await page.getByLabel('Password').fill('wrong-password');
+-  await page.locator('button[type="submit"]').click();
+-  await expect(page.getByText(/invalid email or password/i)).toBeVisible();
+-  await expect(page).toHaveURL(/\/login/);
+-});
+-
+-test('UI-E2E-03 protected page redirects to login when signed out', async ({ page }) => {
+-  await page.goto('/customers/C0002');
+-  await expect(page).toHaveURL(/\/login/);
+-});
+-
+-test('UI-E2E-04 session token is an httpOnly cookie and never in web storage', async ({ page, context }) => {
+-  await login(page, 'viewer');
+-  const c = (await context.cookies()).find((x) => x.name === 'finpilot_token');
+-  expect(c?.httpOnly).toBe(true);
+-  const storage = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
+-  expect(storage).not.toMatch(/eyJ[\w-]+\.[\w-]+/);
+-});
+-
+-test('UI-E2E-05 search by customer id filters the list', async ({ page }) => {
+-  await login(page, 'viewer');
+-  await page.getByPlaceholder(/C0042/).fill('C0047');
+-  await expect(page.getByText('Aditi Iyer').first()).toBeVisible();
+-  await expect(page.getByText('Aarav Bose')).toHaveCount(0);   // other customers filtered out
+-});
+-
+-test('UI-E2E-06 [DEF-001] C0002 overview shows AUM equal to oracle (rounded once, for display)', async ({ page }) => {
+-  await login(page, 'viewer');
+-  await page.goto('/customers/C0002');
+-  const expected = inrText(oracle.C0002.portfolio.total_mv);       // 2,63,088.48
+-  await expect(page.locator('main')).toContainText(expected);
+-});
+-
+-test('UI-E2E-07 C0002 goals page lists both seeded goals with funded %', async ({ page }) => {
+-  await login(page, 'viewer');
+-  await page.goto('/customers/C0002/goals');
+-  await expect(page.locator('main')).toContainText('19.5');   // G00003 410065.01/2106208.80 = 19.47%
+-  await expect(page.locator('main')).toContainText('35.7');   // G00002 = 35.66%
+-});
+-
+-test('UI-E2E-08 [DEF-012] overfunded goal can be created from the UI (brief §10)', async ({ page }) => {
+-  await login(page, 'viewer');
+-  await page.goto('/customers/C0005/goals');
+-  await page.locator('[data-action="new-goal"]').first().click();
+-  await page.getByLabel('Goal name').fill('UI overfunded');
+-  await page.getByLabel('Type').selectOption('TRAVEL');
+-  await page.getByLabel('Target amount (₹)').fill('1000');
+-  await page.getByLabel('Funded so far (₹)').fill('1500');
+-  await page.getByLabel('Target date').fill('2030-01-01');
+-  await page.getByRole('button', { name: 'Create goal' }).click();
+-  await expect(page.getByText("Funded amount can't be more than the target.")).toHaveCount(0);
+-});
+-
+-test('UI-E2E-09 [DEF-013] a date the API rejects (yesterday) is blocked in the form, not after submit', async ({ page }) => {
+-  const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+-  await login(page, 'viewer');
+-  await page.goto('/customers/C0005/goals');
+-  await page.locator('[data-action="new-goal"]').first().click();
+-  await page.getByLabel('Goal name').fill('UI past date');
+-  await page.getByLabel('Type').selectOption('TRAVEL');
+-  await page.getByLabel('Target amount (₹)').fill('1000');
+-  await page.getByLabel('Target date').fill(y);
+-  await page.getByRole('button', { name: 'Create goal' }).click();
+-  await expect(page.getByText("The target date can't be in the past. Pick today or later.")).toBeVisible();
+-});
+-
+-test('UI-E2E-10 viewer sees no admin navigation and admin pages do not render data', async ({ page }) => {
+-  await login(page, 'viewer');
+-  await expect(page.locator('a[href="/admin/imports"]')).toHaveCount(0);
+-  await page.goto('/admin/imports');
+-  await expect(page.getByRole('heading', { name: 'Data import' })).toHaveCount(0);
+-});
+-
+-test('UI-E2E-11 admin uploads a CSV and sees reconciled counts', async ({ page }) => {
+-  await login(page, 'admin');
+-  await page.goto('/admin/imports');
+-  const id = `UIE${Date.now()}`;
+-  const csv = 'transaction_id,account_id,instrument_id,transaction_type,trade_date,quantity,price,amount,status\n'
+-    + `${id}A,A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED\n${id}B,A00002,I9999,BUY,2026-08-01,1,10,10,SETTLED\n`;
+-  logStep(`UI-E2E-11: uploading a 2-row CSV (1 clean row, 1 bad instrument FK as ${id}B)`);
+-  await page.getByLabel('CSV file').setInputFiles({ name: 'ui-e2e.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+-  await page.locator('[data-action="run-import"]').click();
+-  logStep('UI-E2E-11: import submitted, checking the reconciled summary');
+-  await expect(page.locator('main')).toContainText(/imported/i);
+-  await expect(page.locator('main')).toContainText(`${id}B`);
+-});
+-
+-test('UI-E2E-12 sign out ends the session', async ({ page }) => {
+-  await login(page, 'viewer');
+-  await page.getByTitle('Sign out of FinPilot').click();
+-  await page.goto('/customers');
+-  await expect(page).toHaveURL(/\/login/);
+-});
+diff --git a/qa/ui/fixtures/test.ts b/qa/ui/fixtures/test.ts
+new file mode 100644
+index 0000000..e016a2d
+--- /dev/null
++++ b/qa/ui/fixtures/test.ts
+@@ -0,0 +1,31 @@
++// Extended Playwright `test` that injects page objects and a sign-in helper into every spec:
++//
++//   test('...', async ({ signIn, goalsPage }) => { await signIn('viewer'); await goalsPage.openFor('C0005'); });
++import { test as base } from '@playwright/test';
++import { LoginPage } from '../pages/LoginPage.ts';
++import { CustomersPage } from '../pages/CustomersPage.ts';
++import { CustomerOverviewPage } from '../pages/CustomerOverviewPage.ts';
++import { GoalsPage } from '../pages/GoalsPage.ts';
++import { AdminImportsPage } from '../pages/AdminImportsPage.ts';
++import type { Role } from '../data/users.ts';
++
++export interface Pages {
++  loginPage: LoginPage;
++  customersPage: CustomersPage;
++  overviewPage: CustomerOverviewPage;
++  goalsPage: GoalsPage;
++  importsPage: AdminImportsPage;
++  /** Sign in through the login form as a demo user; resolves on the Customers page. */
++  signIn: (role: Role) => Promise<CustomersPage>;
++}
++
++export const test = base.extend<Pages>({
++  loginPage: async ({ page }, use) => { await use(new LoginPage(page)); },
++  customersPage: async ({ page }, use) => { await use(new CustomersPage(page)); },
++  overviewPage: async ({ page }, use) => { await use(new CustomerOverviewPage(page)); },
++  goalsPage: async ({ page }, use) => { await use(new GoalsPage(page)); },
++  importsPage: async ({ page }, use) => { await use(new AdminImportsPage(page)); },
++  signIn: async ({ loginPage }, use) => { await use((role) => loginPage.loginAs(role)); },
++});
++
++export { expect } from '@playwright/test';
+diff --git a/qa/ui/pages/AdminImportsPage.ts b/qa/ui/pages/AdminImportsPage.ts
+new file mode 100644
+index 0000000..53c675e
+--- /dev/null
++++ b/qa/ui/pages/AdminImportsPage.ts
+@@ -0,0 +1,19 @@
++import type { Locator } from '@playwright/test';
++import { BasePage } from './BasePage.ts';
++
++/** Admin CSV ingestion (/admin/imports): file picker, run button, reconciliation result. */
++export class AdminImportsPage extends BasePage {
++  get path(): string { return '/admin/imports'; }
++
++  get heading(): Locator { return this.page.getByRole('heading', { name: 'Data import' }); }
++  get fileInput(): Locator { return this.page.getByLabel('CSV file'); }
++  get runImportButton(): Locator { return this.page.locator('[data-action="run-import"]'); }
++
++  async uploadCsv(fileName: string, content: string): Promise<void> {
++    await this.fileInput.setInputFiles({ name: fileName, mimeType: 'text/csv', buffer: Buffer.from(content) });
++  }
++
++  async runImport(): Promise<void> {
++    await this.runImportButton.click();
++  }
++}
+diff --git a/qa/ui/pages/BasePage.ts b/qa/ui/pages/BasePage.ts
+new file mode 100644
+index 0000000..564195f
+--- /dev/null
++++ b/qa/ui/pages/BasePage.ts
+@@ -0,0 +1,38 @@
++import { expect, type Locator, type Page } from '@playwright/test';
++
++/**
++ * Common base of every page object: navigation, the <main> content region and the app shell
++ * (side rail with admin links and sign-out) that every signed-in page shares.
++ * Page objects expose locators and user actions; assertions about behaviour live in the specs.
++ */
++export abstract class BasePage {
++  readonly page: Page;
++
++  /**
++   * Path of the page, relative to baseURL. An abstract *getter*, not an abstract property:
++   * Playwright's TypeScript transform emits a field for `abstract path: string`, which collides
++   * with subclasses that compute the path in a getter ("Cannot set property path ... only a getter").
++   */
++  abstract get path(): string;
++
++  constructor(page: Page) {
++    this.page = page;
++  }
++
++  get main(): Locator { return this.page.locator('main'); }
++  get signOutButton(): Locator { return this.page.getByTitle('Sign out of FinPilot'); }
++  get adminImportsLink(): Locator { return this.page.locator('a[href="/admin/imports"]'); }
++
++  async open(): Promise<this> {
++    await this.page.goto(this.path);
++    return this;
++  }
++
++  async signOut(): Promise<void> {
++    await this.signOutButton.click();
++  }
++
++  async expectRedirectedToLogin(): Promise<void> {
++    await expect(this.page).toHaveURL(/\/login/);
++  }
++}
+diff --git a/qa/ui/pages/CustomerOverviewPage.ts b/qa/ui/pages/CustomerOverviewPage.ts
+new file mode 100644
+index 0000000..0d7527e
+--- /dev/null
++++ b/qa/ui/pages/CustomerOverviewPage.ts
+@@ -0,0 +1,13 @@
++import { BasePage } from './BasePage.ts';
++
++/** Customer portfolio overview (/customers/:id): AUM, P&L, allocation and cash-flow cards. */
++export class CustomerOverviewPage extends BasePage {
++  private customerId = '';
++
++  get path(): string { return `/customers/${this.customerId}`; }
++
++  async openFor(customerId: string): Promise<this> {
++    this.customerId = customerId;
++    return this.open();
++  }
++}
+diff --git a/qa/ui/pages/CustomersPage.ts b/qa/ui/pages/CustomersPage.ts
+new file mode 100644
+index 0000000..68161b1
+--- /dev/null
++++ b/qa/ui/pages/CustomersPage.ts
+@@ -0,0 +1,21 @@
++import { expect, type Locator } from '@playwright/test';
++import { BasePage } from './BasePage.ts';
++
++/** Customer directory (/customers): search and the customer list. */
++export class CustomersPage extends BasePage {
++  get path(): string { return '/customers'; }
++
++  get heading(): Locator { return this.page.getByRole('heading', { level: 1, name: 'Customers' }); }
++  get searchBox(): Locator { return this.page.getByPlaceholder(/C0042/); }
++
++  /** A customer name anywhere in the list. */
++  customer(name: string): Locator { return this.page.getByText(name); }
++
++  async expectLoaded(): Promise<void> {
++    await expect(this.heading).toBeVisible();
++  }
++
++  async search(text: string): Promise<void> {
++    await this.searchBox.fill(text);
++  }
++}
+diff --git a/qa/ui/pages/GoalsPage.ts b/qa/ui/pages/GoalsPage.ts
+new file mode 100644
+index 0000000..92a220a
+--- /dev/null
++++ b/qa/ui/pages/GoalsPage.ts
+@@ -0,0 +1,42 @@
++import type { Locator } from '@playwright/test';
++import { BasePage } from './BasePage.ts';
++import type { GoalInput } from '../data/goals.ts';
++
++/** Customer goals (/customers/:id/goals) and the "New goal" dialog. */
++export class GoalsPage extends BasePage {
++  private customerId = '';
++
++  get path(): string { return `/customers/${this.customerId}/goals`; }
++
++  get newGoalButton(): Locator { return this.page.locator('[data-action="new-goal"]').first(); }
++  get nameInput(): Locator { return this.page.getByLabel('Goal name'); }
++  get typeSelect(): Locator { return this.page.getByLabel('Type'); }
++  get targetAmountInput(): Locator { return this.page.getByLabel('Target amount (₹)'); }
++  get fundedInput(): Locator { return this.page.getByLabel('Funded so far (₹)'); }
++  get targetDateInput(): Locator { return this.page.getByLabel('Target date'); }
++  get createButton(): Locator { return this.page.getByRole('button', { name: 'Create goal' }); }
++
++  /** Exact validation messages of the goal form. */
++  readonly messages = {
++    overfunded: "Funded amount can't be more than the target.",
++    pastDate: "The target date can't be in the past. Pick today or later.",
++  } as const;
++
++  message(text: string): Locator { return this.page.getByText(text); }
++
++  async openFor(customerId: string): Promise<this> {
++    this.customerId = customerId;
++    return this.open();
++  }
++
++  /** Open the dialog, fill the fields that are given, and submit. */
++  async createGoal(goal: GoalInput): Promise<void> {
++    await this.newGoalButton.click();
++    await this.nameInput.fill(goal.name);
++    await this.typeSelect.selectOption(goal.type);
++    await this.targetAmountInput.fill(goal.targetAmount);
++    if (goal.funded !== undefined) await this.fundedInput.fill(goal.funded);
++    await this.targetDateInput.fill(goal.targetDate);
++    await this.createButton.click();
++  }
++}
+diff --git a/qa/ui/pages/LoginPage.ts b/qa/ui/pages/LoginPage.ts
+new file mode 100644
+index 0000000..1179640
+--- /dev/null
++++ b/qa/ui/pages/LoginPage.ts
+@@ -0,0 +1,32 @@
++import type { Locator } from '@playwright/test';
++import { BasePage } from './BasePage.ts';
++import { CustomersPage } from './CustomersPage.ts';
++import { USERS, type Role } from '../data/users.ts';
++import { logStep } from '../../lib/log.ts';
++
++export class LoginPage extends BasePage {
++  get path(): string { return '/login'; }
++
++  get email(): Locator { return this.page.getByLabel('Email'); }
++  get password(): Locator { return this.page.getByLabel('Password'); }
++  get submit(): Locator { return this.page.locator('button[type="submit"]'); }
++  get invalidCredentialsError(): Locator { return this.page.getByText(/invalid email or password/i); }
++
++  /** Fill and submit the form without asserting the outcome (for negative cases). */
++  async submitCredentials(email: string, password: string): Promise<void> {
++    await this.email.fill(email);
++    await this.password.fill(password);
++    await this.submit.click();
++  }
++
++  /** Sign in as a demo user and wait until the Customers landing page has rendered. */
++  async loginAs(role: Role): Promise<CustomersPage> {
++    logStep(`UI: logging in as ${role}`);
++    await this.open();
++    await this.submitCredentials(USERS[role].email, USERS[role].password);
++    const customers = new CustomersPage(this.page);
++    await customers.expectLoaded();
++    logStep(`UI: ${role} is signed in and on the Customers page`);
++    return customers;
++  }
++}
+diff --git a/qa/ui/specs/admin-imports.spec.ts b/qa/ui/specs/admin-imports.spec.ts
+new file mode 100644
+index 0000000..7e2a21f
+--- /dev/null
++++ b/qa/ui/specs/admin-imports.spec.ts
+@@ -0,0 +1,23 @@
++// FP-06 CSV ingestion: admin restriction and a mixed valid/invalid upload.
++import { test, expect } from '../fixtures/test.ts';
++import { mixedValidAndInvalidCsv } from '../data/imports.ts';
++import { logStep } from '../../lib/log.ts';
++
++test('UI-E2E-10 viewer sees no admin navigation and admin pages do not render data', async ({ signIn, importsPage }) => {
++  const customers = await signIn('viewer');
++  await expect(customers.adminImportsLink).toHaveCount(0);
++  await importsPage.open();
++  await expect(importsPage.heading).toHaveCount(0);
++});
++
++test('UI-E2E-11 admin uploads a CSV and sees reconciled counts', async ({ signIn, importsPage }) => {
++  await signIn('admin');
++  await importsPage.open();
++  const file = mixedValidAndInvalidCsv();
++  logStep(`UI-E2E-11: uploading a 2-row CSV (1 clean row, 1 bad instrument FK as ${file.rejectedId})`);
++  await importsPage.uploadCsv('ui-e2e.csv', file.csv);
++  await importsPage.runImport();
++  logStep('UI-E2E-11: import submitted, checking the reconciled summary');
++  await expect(importsPage.main).toContainText(/imported/i);
++  await expect(importsPage.main).toContainText(file.rejectedId);
++});
+diff --git a/qa/ui/specs/auth.spec.ts b/qa/ui/specs/auth.spec.ts
+new file mode 100644
+index 0000000..0767d38
+--- /dev/null
++++ b/qa/ui/specs/auth.spec.ts
+@@ -0,0 +1,35 @@
++// FP-01 Login & access: sign-in, failed sign-in, route protection, session storage, sign-out.
++import { test, expect } from '../fixtures/test.ts';
++import { USERS } from '../data/users.ts';
++
++test('UI-E2E-01 viewer logs in and lands on Customers', async ({ signIn, page }) => {
++  await signIn('viewer');
++  await expect(page).toHaveURL(/\/customers/);
++});
++
++test('UI-E2E-02 wrong password shows an error and stays on login', async ({ loginPage, page }) => {
++  await loginPage.open();
++  await loginPage.submitCredentials(USERS.viewer.email, 'wrong-password');
++  await expect(loginPage.invalidCredentialsError).toBeVisible();
++  await expect(page).toHaveURL(/\/login/);
++});
++
++test('UI-E2E-03 protected page redirects to login when signed out', async ({ overviewPage }) => {
++  await overviewPage.openFor('C0002');
++  await overviewPage.expectRedirectedToLogin();
++});
++
++test('UI-E2E-04 session token is an httpOnly cookie and never in web storage', async ({ signIn, page, context }) => {
++  await signIn('viewer');
++  const c = (await context.cookies()).find((x) => x.name === 'finpilot_token');
++  expect(c?.httpOnly).toBe(true);
++  const storage = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
++  expect(storage).not.toMatch(/eyJ[\w-]+\.[\w-]+/);
++});
++
++test('UI-E2E-12 sign out ends the session', async ({ signIn, customersPage }) => {
++  await signIn('viewer');
++  await customersPage.signOut();
++  await customersPage.open();
++  await customersPage.expectRedirectedToLogin();
++});
+diff --git a/qa/ui/specs/customers.spec.ts b/qa/ui/specs/customers.spec.ts
+new file mode 100644
+index 0000000..d8749bc
+--- /dev/null
++++ b/qa/ui/specs/customers.spec.ts
+@@ -0,0 +1,9 @@
++// FP-02 Customer list: search by customer id.
++import { test, expect } from '../fixtures/test.ts';
++
++test('UI-E2E-05 search by customer id filters the list', async ({ signIn }) => {
++  const customers = await signIn('viewer');
++  await customers.search('C0047');
++  await expect(customers.customer('Aditi Iyer').first()).toBeVisible();
++  await expect(customers.customer('Aarav Bose')).toHaveCount(0);   // other customers filtered out
++});
+diff --git a/qa/ui/specs/goals.spec.ts b/qa/ui/specs/goals.spec.ts
+new file mode 100644
+index 0000000..18bc79c
+--- /dev/null
++++ b/qa/ui/specs/goals.spec.ts
+@@ -0,0 +1,24 @@
++// FP-05 Goals: funded % of seeded goals, overfunded goals, past target dates.
++import { test, expect } from '../fixtures/test.ts';
++import { goals } from '../data/goals.ts';
++
++test('UI-E2E-07 C0002 goals page lists both seeded goals with funded %', async ({ signIn, goalsPage }) => {
++  await signIn('viewer');
++  await goalsPage.openFor('C0002');
++  await expect(goalsPage.main).toContainText('19.5');   // G00003 410065.01/2106208.80 = 19.47%
++  await expect(goalsPage.main).toContainText('35.7');   // G00002 = 35.66%
++});
++
++test('UI-E2E-08 [DEF-012] overfunded goal can be created from the UI (brief §10)', async ({ signIn, goalsPage }) => {
++  await signIn('viewer');
++  await goalsPage.openFor('C0005');
++  await goalsPage.createGoal(goals.overfunded());
++  await expect(goalsPage.message(goalsPage.messages.overfunded)).toHaveCount(0);
++});
++
++test('UI-E2E-09 [DEF-013] a date the API rejects (yesterday) is blocked in the form, not after submit', async ({ signIn, goalsPage }) => {
++  await signIn('viewer');
++  await goalsPage.openFor('C0005');
++  await goalsPage.createGoal(goals.pastDated());
++  await expect(goalsPage.message(goalsPage.messages.pastDate)).toBeVisible();
++});
+diff --git a/qa/ui/specs/portfolio.spec.ts b/qa/ui/specs/portfolio.spec.ts
+new file mode 100644
+index 0000000..a261285
+--- /dev/null
++++ b/qa/ui/specs/portfolio.spec.ts
+@@ -0,0 +1,10 @@
++// FP-03 Portfolio: displayed AUM against the independent oracle.
++import { test, expect } from '../fixtures/test.ts';
++import { inrText, oracleCustomers } from '../data/oracle.ts';
++
++test('UI-E2E-06 [DEF-001] C0002 overview shows AUM equal to oracle (rounded once, for display)', async ({ signIn, overviewPage }) => {
++  await signIn('viewer');
++  await overviewPage.openFor('C0002');
++  const expected = inrText(oracleCustomers().C0002.portfolio.total_mv);   // 2,63,088.48
++  await expect(overviewPage.main).toContainText(expected);
++});

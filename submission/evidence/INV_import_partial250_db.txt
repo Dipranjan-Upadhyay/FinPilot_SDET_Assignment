@@ -1,0 +1,11 @@
+ batch_id |  status   | row_count | imported_count | rejected_count 
+----------+-----------+-----------+----------------+----------------
+ IMP-0002 | COMPLETED |         3 |              0 |              0
+ IMP-0003 | COMPLETED |       251 |              0 |              0
+(2 rows)
+
+ persisted_tx_without_audit 
+----------------------------
+                        200
+(1 row)
+

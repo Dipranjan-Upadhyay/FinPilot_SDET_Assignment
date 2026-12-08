@@ -1,0 +1,43 @@
+{
+  "id": "UI-A11Y-01",
+  "route": "/login",
+  "role": "signed-out",
+  "project": "chromium",
+  "url": "http://localhost:3100/login",
+  "axe": "4.14.1",
+  "tags": [
+    "wcag2a",
+    "wcag2aa",
+    "wcag21a",
+    "wcag21aa"
+  ],
+  "passes": 25,
+  "incomplete": 0,
+  "violations": [
+    {
+      "rule": "color-contrast",
+      "impact": "serious",
+      "help": "Elements must meet minimum color contrast ratio thresholds",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+      "wcag": [
+        "wcag2aa",
+        "wcag143"
+      ],
+      "nodes": 3,
+      "sample": [
+        {
+          "target": ".demo > div:nth-child(1) > div > .hint",
+          "detail": "Element has insufficient color contrast of 4.1 (foreground color: #6c7a83, background color: #f6f7f3, font size: 9.4pt (12.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+        },
+        {
+          "target": "div:nth-child(2) > div > .hint",
+          "detail": "Element has insufficient color contrast of 4.1 (foreground color: #6c7a83, background color: #f6f7f3, font size: 9.4pt (12.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+        },
+        {
+          "target": "div:nth-child(3) > .hint",
+          "detail": "Element has insufficient color contrast of 3.7 (foreground color: #6c7a83, background color: #e9ece6, font size: 9.4pt (12.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+        }
+      ]
+    }
+  ]
+}

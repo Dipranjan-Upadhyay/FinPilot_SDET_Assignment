@@ -1,0 +1,84 @@
+{
+  "id": "UI-A11Y-02",
+  "route": "/customers",
+  "role": "viewer",
+  "project": "chromium",
+  "url": "http://localhost:3100/customers",
+  "axe": "4.14.1",
+  "tags": [
+    "wcag2a",
+    "wcag2aa",
+    "wcag21a",
+    "wcag21aa"
+  ],
+  "passes": 29,
+  "incomplete": 0,
+  "violations": [
+    {
+      "rule": "color-contrast",
+      "impact": "serious",
+      "help": "Elements must meet minimum color contrast ratio thresholds",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+      "wcag": [
+        "wcag2aa",
+        "wcag143"
+      ],
+      "nodes": 23,
+      "sample": [
+        {
+          "target": ".text-\\[11px\\]",
+          "detail": "Element has insufficient color contrast of 1.95 (foreground color: #4a5963, background color: #1a2561, font size: 9.4pt (12.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+        },
+        {
+          "target": "tr[aria-label=\"View details for Aarav Bose\"] > td:nth-child(1) > .cell-sub",
+          "detail": "Element has insufficient color contrast of 4.1 (foreground color: #6c7a83, background color: #f6f7f3, font size: 9.4pt (12.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+        },
+        {
+          "target": "tr[aria-label=\"View details for Aarav Rao\"] > td:nth-child(1) > .cell-sub",
+          "detail": "Element has insufficient color contrast of 4.1 (foreground color: #6c7a83, background color: #f6f7f3, font size: 9.4pt (12.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+        },
+        {
+          "target": ".clickable[aria-label=\"View details for Aditi Iyer\"][role=\"link\"]:nth-child(3) > td:nth-child(1) > .cell-sub",
+          "detail": "Element has insufficient color contrast of 4.1 (foreground color: #6c7a83, background color: #f6f7f3, font size: 9.4pt (12.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+        },
+        {
+          "target": ".clickable[aria-label=\"View details for Aditi Iyer\"][role=\"link\"]:nth-child(3) > .num:nth-child(7) > b > .faint",
+          "detail": "Element has insufficient color contrast of 4.1 (foreground color: #6c7a83, background color: #f6f7f3, font size: 10.5pt (14px), font weight: bold). Expected contrast ratio of 4.5:1"
+        }
+      ]
+    },
+    {
+      "rule": "label-content-name-mismatch",
+      "impact": "serious",
+      "help": "Elements must have their visible text as part of their accessible name",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/label-content-name-mismatch?application=playwright",
+      "wcag": [
+        "wcag21a",
+        "wcag253"
+      ],
+      "nodes": 20,
+      "sample": [
+        {
+          "target": "tr[aria-label=\"View details for Aarav Bose\"]",
+          "detail": "Text inside the element is not included in the accessible name"
+        },
+        {
+          "target": "tr[aria-label=\"View details for Aarav Rao\"]",
+          "detail": "Text inside the element is not included in the accessible name"
+        },
+        {
+          "target": ".clickable[aria-label=\"View details for Aditi Iyer\"][role=\"link\"]:nth-child(3)",
+          "detail": "Text inside the element is not included in the accessible name"
+        },
+        {
+          "target": ".clickable[aria-label=\"View details for Aditi Iyer\"][role=\"link\"]:nth-child(4)",
+          "detail": "Text inside the element is not included in the accessible name"
+        },
+        {
+          "target": "tr[aria-label=\"View details for Aditi Kapoor\"]",
+          "detail": "Text inside the element is not included in the accessible name"
+        }
+      ]
+    }
+  ]
+}

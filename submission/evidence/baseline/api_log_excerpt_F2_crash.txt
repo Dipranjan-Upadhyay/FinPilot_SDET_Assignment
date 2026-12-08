@@ -1,0 +1,4 @@
+error: terminating connection due to administrator command
+    at parseErrorMessage (/home/claude/work/repo/node_modules/.pnpm/pg-protocol@1.16.1/node_modules/pg-protocol/dist/parser.js:306:11)
+    at Parser.handlePacket (/home/claude/work/repo/node_modules/.pnpm/pg-protocol@1.16.1/node_modules/pg-protocol/dist/parser.js:143:27)
+    at Parser.parse (/home/claude/work/repo/node_modules/.pnpm/pg-protocol@1.16.1/node_modules/pg-protocol/dist/parser.js:37:38)

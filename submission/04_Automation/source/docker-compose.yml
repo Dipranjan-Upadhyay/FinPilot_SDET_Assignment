@@ -1,0 +1,85 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: finpilot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-finpilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finpilot}
+      POSTGRES_DB: ${POSTGRES_DB:-finpilot}
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-finpilot} -d ${POSTGRES_DB:-finpilot}']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: finpilot-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-finpilot}:${POSTGRES_PASSWORD:-finpilot}@postgres:5432/${POSTGRES_DB:-finpilot}
+      JWT_SECRET: ${JWT_SECRET:-finpilot-super-secure-production-jwt-secret-key-32chars}
+      JWT_COOKIE_MAX_AGE_SECONDS: ${JWT_COOKIE_MAX_AGE_SECONDS:-28800}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      PORT: '3001'
+      NODE_ENV: production
+    ports:
+      - '3001:3001'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_URL: http://api:3001
+    container_name: finpilot-web
+    restart: unless-stopped
+    environment:
+      PORT: '3000'
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: '1'
+    ports:
+      - '3000:3000'
+    depends_on:
+      - api
+
+  # QA runner (qa/Dockerfile). Opt-in via the `qa` profile, so `docker compose up` is unchanged.
+  #   docker compose --profile qa build
+  #   docker compose --profile qa run --rm qa              # gate + known-defects
+  #   docker compose --profile qa run --rm qa gate         # PR gate only
+  # Reports land in ./qa/reports on the host.
+  qa:
+    profiles: ['qa']
+    build:
+      context: .
+      dockerfile: qa/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-finpilot}:${POSTGRES_PASSWORD:-finpilot}@postgres:5432/${POSTGRES_DB:-finpilot}
+      JWT_SECRET: ${JWT_SECRET:-finpilot-super-secure-production-jwt-secret-key-32chars}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      NODE_ENV: test
+      QA_API_URL: http://api:3001/api/v1
+      QA_WEB_URL: http://localhost:3000
+      QA_WEB_UPSTREAM: web:3000
+    volumes:
+      - ./qa/reports:/repo/qa/reports
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_started
+      web:
+        condition: service_started
+
+volumes:
+  pgdata:

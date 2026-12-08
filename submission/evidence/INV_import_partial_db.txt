@@ -1,0 +1,15 @@
+      batch_id      |            filename             |  status   | row_count | imported_count | rejected_count 
+--------------------+---------------------------------+-----------+-----------+----------------+----------------
+ BATCH-INITIAL-SEED | transactions.csv (initial seed) | COMPLETED |      4554 |           4552 |              1
+ IMP-0002           | import_partial_failure.csv      | COMPLETED |         3 |              0 |              0
+(2 rows)
+
+ transaction_id | quantity | import_batch_id 
+----------------+----------+-----------------
+(0 rows)
+
+ count 
+-------
+     0
+(1 row)
+

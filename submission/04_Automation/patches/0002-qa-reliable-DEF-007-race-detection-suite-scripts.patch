@@ -1,0 +1,59 @@
+From 8d5f5557279cc61192e197bd60657e2389e47226 Mon Sep 17 00:00:00 2001
+From: Dipranjan Upadhyay <medipranjan@gmail.com>
+Date: Sat, 5 Dec 2026 07:38:33 +0000
+Subject: [PATCH 02/12] qa: reliable DEF-007 race detection, suite scripts
+
+---
+ qa/api/concurrency.test.ts | 21 +++++++++++++--------
+ qa/package.json            |  6 +++++-
+ 2 files changed, 18 insertions(+), 9 deletions(-)
+
+diff --git a/qa/api/concurrency.test.ts b/qa/api/concurrency.test.ts
+index 1592418..4183f39 100644
+--- a/qa/api/concurrency.test.ts
++++ b/qa/api/concurrency.test.ts
+@@ -15,14 +15,19 @@ describe('Concurrency', () => {
+     expect(codes.filter((c) => c === 201)).toHaveLength(10);
+     expect(new Set(res.map((r) => r.body.goalId)).size).toBe(10);
+   });
+-  it('API-CON-02 [DEF-007] 3 parallel imports all succeed with distinct batch ids', async () => {
+-    const res = await Promise.all([1, 2, 3].map((i) => {
+-      const p = uid() + i;
+-      return call('/admin/imports/transactions', { method: 'POST', token: a,
+-        body: csvFile(`par${i}.csv`, `${HEADER}\n${p},A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED`) });
+-    }));
+-    expect(res.map((r) => r.status)).toEqual([201, 201, 201]);
+-    expect(new Set(res.map((r) => r.body.batchId)).size).toBe(3);
++  it('API-CON-02 [DEF-007] 5 rounds x 3 parallel imports all succeed with distinct batch ids', async () => {
++    // The batch-id race is probabilistic (~1 in 3 requests per round observed); 5 rounds make detection reliable.
++    const codes: number[] = []; const ids = new Set<string>();
++    for (let round = 0; round < 5; round++) {
++      const res = await Promise.all([1, 2, 3].map((i) => {
++        const p = uid() + round + i;
++        return call('/admin/imports/transactions', { method: 'POST', token: a,
++          body: csvFile(`par${round}${i}.csv`, `${HEADER}\n${p},A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED`) });
++      }));
++      res.forEach((r) => { codes.push(r.status); if (r.body?.batchId) ids.add(r.body.batchId); });
++    }
++    expect(codes.filter((c) => c !== 201)).toEqual([]);
++    expect(ids.size).toBe(15);
+   });
+   it('API-CON-03 same transaction id in 2 parallel imports is persisted exactly once', async () => {
+     const id = uid();
+diff --git a/qa/package.json b/qa/package.json
+index 0eae75c..41b3733 100644
+--- a/qa/package.json
++++ b/qa/package.json
+@@ -6,7 +6,11 @@
+   "scripts": {
+     "reset-db": "bash scripts/reset-db.sh",
+     "test:api": "vitest run --config vitest.config.ts",
+-    "test:oracle": "python3 ../../submission/05_Data_and_Finance/oracle.py fixture"
++    "test:oracle": "python3 oracle/oracle.py fixture",
++    "test:sql": "psql \"${DATABASE_URL:-postgresql://finpilot:finpilot@localhost:5432/finpilot}\" -f oracle/assertions.sql",
++    "test:ui": "playwright test",
++    "test:gate": "vitest run --config vitest.config.ts -t \"^(?!.*\\[DEF-).*$\"",
++    "perf:steady": "node perf/load.mjs steady 60 1.5"
+   },
+   "devDependencies": {
+     "@playwright/test": "1.63.0",

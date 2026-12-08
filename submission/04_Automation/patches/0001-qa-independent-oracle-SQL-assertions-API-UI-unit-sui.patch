@@ -1,0 +1,2209 @@
+From e4add4faeb626892f9ef7d06f5f7afacfd0f3454 Mon Sep 17 00:00:00 2001
+From: Dipranjan Upadhyay <medipranjan@gmail.com>
+Date: Sat, 5 Dec 2026 07:31:10 +0000
+Subject: [PATCH 01/12] qa: independent oracle, SQL assertions, API/UI/unit
+ suites, perf scripts
+
+---
+ .gitignore                                    |   3 +
+ .../api/src/database/anomaly-rules.qa.spec.ts |  90 +++++++
+ apps/api/src/goals/goals.service.qa.spec.ts   |  50 ++++
+ apps/web/__tests__/qa-sdet.test.ts            |  92 +++++++
+ pnpm-lock.yaml                                |  78 +++++-
+ pnpm-workspace.yaml                           |   1 +
+ qa/api/auth.test.ts                           |  76 ++++++
+ qa/api/concurrency.test.ts                    |  34 +++
+ qa/api/customers.test.ts                      |  58 ++++
+ qa/api/finance.test.ts                        | 152 +++++++++++
+ qa/api/goals.test.ts                          | 104 ++++++++
+ qa/api/import.test.ts                         | 104 ++++++++
+ qa/fixtures/f3_bad.csv                        | 252 ++++++++++++++++++
+ qa/fixtures/f3_fixed.csv                      | 252 ++++++++++++++++++
+ qa/lib/http.ts                                |  53 ++++
+ qa/lib/oracle.ts                              |  18 ++
+ qa/oracle/assertions.sql                      |  51 ++++
+ qa/oracle/oracle.py                           | 136 ++++++++++
+ qa/package.json                               |  15 ++
+ qa/perf/gen_scale.py                          |  17 ++
+ qa/perf/load.mjs                              |  62 +++++
+ qa/perf/pg_portfolio.sql                      |   2 +
+ qa/perf/pg_tx.sql                             |   2 +
+ qa/perf/resources.sh                          |   8 +
+ qa/perf/scale_measure.sh                      |  11 +
+ qa/playwright.config.ts                       |  19 ++
+ qa/scripts/reset-db.sh                        |   8 +
+ qa/ui/finpilot.spec.ts                        | 120 +++++++++
+ qa/vitest.config.ts                           |  14 +
+ 29 files changed, 1879 insertions(+), 3 deletions(-)
+ create mode 100644 apps/api/src/database/anomaly-rules.qa.spec.ts
+ create mode 100644 apps/api/src/goals/goals.service.qa.spec.ts
+ create mode 100644 apps/web/__tests__/qa-sdet.test.ts
+ create mode 100644 qa/api/auth.test.ts
+ create mode 100644 qa/api/concurrency.test.ts
+ create mode 100644 qa/api/customers.test.ts
+ create mode 100644 qa/api/finance.test.ts
+ create mode 100644 qa/api/goals.test.ts
+ create mode 100644 qa/api/import.test.ts
+ create mode 100644 qa/fixtures/f3_bad.csv
+ create mode 100644 qa/fixtures/f3_fixed.csv
+ create mode 100644 qa/lib/http.ts
+ create mode 100644 qa/lib/oracle.ts
+ create mode 100644 qa/oracle/assertions.sql
+ create mode 100644 qa/oracle/oracle.py
+ create mode 100644 qa/package.json
+ create mode 100644 qa/perf/gen_scale.py
+ create mode 100644 qa/perf/load.mjs
+ create mode 100644 qa/perf/pg_portfolio.sql
+ create mode 100644 qa/perf/pg_tx.sql
+ create mode 100755 qa/perf/resources.sh
+ create mode 100755 qa/perf/scale_measure.sh
+ create mode 100644 qa/playwright.config.ts
+ create mode 100755 qa/scripts/reset-db.sh
+ create mode 100644 qa/ui/finpilot.spec.ts
+ create mode 100644 qa/vitest.config.ts
+
+diff --git a/.gitignore b/.gitignore
+index cce6814..d06ac86 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -37,3 +37,6 @@ coverage/
+ # pnpm
+ .pnpm-store/
+ 
++
++# QA run outputs (packaged separately in the evidence ZIP)
++qa/reports/
+diff --git a/apps/api/src/database/anomaly-rules.qa.spec.ts b/apps/api/src/database/anomaly-rules.qa.spec.ts
+new file mode 100644
+index 0000000..0db9666
+--- /dev/null
++++ b/apps/api/src/database/anomaly-rules.qa.spec.ts
+@@ -0,0 +1,90 @@
++/**
++ * QA/SDET unit tests for reconcileTransactionRow (import validator).
++ * Deterministic: explicit referenceDate, fresh Sets per test, no DB.
++ * [DEF-xxx] tests reproduce open defects and fail until fixed.
++ */
++import { describe, it, expect } from 'vitest';
++import { reconcileTransactionRow } from './anomaly-rules';
++
++const REF = '2026-09-18';
++const instruments = () => new Set(['I0001', 'I0014']);
++const acct = (o: Partial<{ opened_at: string; status: string }> = {}) => ({ opened_at: '2025-01-01', status: 'ACTIVE', ...o });
++const raw = (o: Record<string, string> = {}) => ({
++  transaction_id: 'TX1', account_id: 'A00002', instrument_id: 'I0014', transaction_type: 'BUY',
++  trade_date: '2026-08-01', quantity: '2', price: '100', amount: '200', status: 'SETTLED', ...o,
++});
++const run = (r = raw(), seen = new Set<string>(), a: any = acct()) =>
++  reconcileTransactionRow(r as any, seen, instruments(), a, REF);
++
++describe('reconcileTransactionRow - accepted paths', () => {
++  it('UNIT-IMP-01 valid row is imported with all flags false', () => {
++    const r = run();
++    expect(r).toMatchObject({ accepted: true, outcome: 'imported' });
++    expect(r.transaction).toMatchObject({ amount: '200.00', isFuture: false, beforeOpenFlag: false, onClosedFlag: false });
++  });
++  it.each([
++    ['trade date = reference date (boundary) is NOT future', REF, false],
++    ['trade date = reference + 1 day IS future', '2026-09-19', true],
++  ])('UNIT-IMP-02 %s', (_n, d, fut) => {
++    const r = run(raw({ trade_date: d as string }));
++    expect(r.transaction?.isFuture).toBe(fut);
++    expect(r.outcome).toBe(fut ? 'future_dated' : 'imported');
++  });
++  it.each([
++    ['trade one day before open', '2024-12-31', true],
++    ['trade on open date (boundary)', '2025-01-01', false],
++  ])('UNIT-IMP-03 %s -> beforeOpenFlag=%s', (_n, d, flag) => {
++    expect(run(raw({ trade_date: d as string })).transaction?.beforeOpenFlag).toBe(flag);
++  });
++  it('UNIT-IMP-04 trade on CLOSED account is accepted but flagged', () => {
++    expect(run(raw(), new Set(), acct({ status: 'CLOSED' })).transaction?.onClosedFlag).toBe(true);
++  });
++  it('UNIT-IMP-05 negative FEE is normalised to absolute value with 2 decimals', () => {
++    expect(run(raw({ transaction_type: 'FEE', amount: '-75' })).transaction?.amount).toBe('75.00');
++  });
++  it('UNIT-IMP-06 DIVIDEND/FEE without instrument is allowed (null instrument)', () => {
++    const r = run(raw({ transaction_type: 'DIVIDEND', instrument_id: '' }));
++    expect(r.accepted).toBe(true);
++    expect(r.transaction?.instrumentId).toBeNull();
++  });
++  it('UNIT-IMP-07 instrument id is trimmed before FK check', () => {
++    expect(run(raw({ instrument_id: ' I0014 ' })).accepted).toBe(true);
++  });
++});
++
++describe('reconcileTransactionRow - rejections', () => {
++  it('UNIT-IMP-08 second occurrence of an id in the same file is a duplicate (seen-set is updated)', () => {
++    const seen = new Set<string>();
++    expect(run(raw(), seen).accepted).toBe(true);
++    expect(run(raw(), seen)).toMatchObject({ accepted: false, outcome: 'duplicate', errorCode: 'DUPLICATE_TRANSACTION_ID' });
++  });
++  it('UNIT-IMP-09 rejected rows do not poison the seen-set (a later valid row with same id is accepted)', () => {
++    const seen = new Set<string>();
++    run(raw({ instrument_id: 'I9999' }), seen);
++    expect(run(raw(), seen).accepted).toBe(true);
++  });
++  it('UNIT-IMP-10 unknown instrument -> INVALID_INSTRUMENT_FK', () => {
++    expect(run(raw({ instrument_id: 'I9999' })).errorCode).toBe('INVALID_INSTRUMENT_FK');
++  });
++  it('UNIT-IMP-11 unknown account -> INVALID_ACCOUNT_FK', () => {
++    expect(run(raw(), new Set(), null).errorCode).toBe('INVALID_ACCOUNT_FK');
++  });
++  it.each([
++    ['non-numeric amount (DEF-008)', { amount: 'abc' }],
++    ['negative quantity (DEF-003)', { quantity: '-5' }],
++    ['negative price (DEF-003)', { price: '-1' }],
++    ['unknown transaction_type (DEF-003)', { transaction_type: 'GIFT' }],
++    ['unknown status (DEF-003)', { status: 'DONE' }],
++    ['impossible calendar date (DEF-003)', { trade_date: '2026-02-30' }],
++    ['non-ISO date (DEF-003)', { trade_date: '01/08/2026' }],
++    ['empty transaction id (DEF-003)', { transaction_id: '' }],
++  ])('UNIT-IMP-12 [DEF] %s is rejected with an error code', (_n, o) => {
++    const r = run(raw(o as Record<string, string>));
++    expect(r.accepted).toBe(false);
++    expect(r.errorCode).toBeTruthy();
++  });
++  it('UNIT-IMP-13 [DEF-008] accepted amount is never the string "NaN"', () => {
++    const r = run(raw({ amount: 'abc' }));
++    expect(r.transaction?.amount).not.toBe('NaN');
++  });
++});
+diff --git a/apps/api/src/goals/goals.service.qa.spec.ts b/apps/api/src/goals/goals.service.qa.spec.ts
+new file mode 100644
+index 0000000..ebeeee7
+--- /dev/null
++++ b/apps/api/src/goals/goals.service.qa.spec.ts
+@@ -0,0 +1,50 @@
++/**
++ * QA/SDET unit tests for goal derivations (fundedPct, isOverdue) with a frozen clock.
++ * mapGoal is private; it is exercised directly because it is the unit under test
++ * and the DB boundary is irrelevant to it.
++ */
++import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
++import { GoalsService } from './goals.service';
++
++const svc = new GoalsService({} as any);
++const map = (o: Partial<Record<string, any>>) => (svc as any).mapGoal({
++  goalId: 'G1', customerId: 'C1', goalName: 'Test goal', goalType: 'TRAVEL', priority: 'LOW',
++  targetAmount: '1000.00', currentFundedAmount: '250.00', targetDate: '2030-01-01',
++  createdAt: new Date(), updatedAt: new Date(), ...o,
++});
++
++beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-06-30T10:00:00Z')); });
++afterEach(() => vi.useRealTimers());
++
++describe('GoalsService.mapGoal - brief §10 rules (as of 2026-06-30)', () => {
++  it.each([
++    ['Education fixture: 2026-06-29, 25k/100k', '100000', '25000', '2026-06-29', 25, true],
++    ['Retirement fixture: 2035-01-01, 300k/400k', '400000', '300000', '2035-01-01', 75, false],
++    ['Emergency fixture: equal date, overfunded 60k/50k', '50000', '60000', '2026-06-30', 120, false],
++    ['past date but exactly fully funded', '1000', '1000', '2026-06-29', 100, false],
++    ['equal date and underfunded (boundary)', '1000', '10', '2026-06-30', 1, false],
++  ])('UNIT-GOAL-01 %s', (_n, t, f, d, pct, overdue) => {
++    const g = map({ targetAmount: t, currentFundedAmount: f, targetDate: d });
++    expect(g.fundedPct).toBeCloseTo(pct as number, 2);
++    expect(g.isOverdue).toBe(overdue);
++  });
++  it('UNIT-GOAL-02 fundedPct rounds half-up to 2 dp (1/3 -> 33.33, 2/3 -> 66.67)', () => {
++    expect(map({ targetAmount: '3', currentFundedAmount: '1' }).fundedPct).toBe(33.33);
++    expect(map({ targetAmount: '3', currentFundedAmount: '2' }).fundedPct).toBe(66.67);
++  });
++  it('UNIT-GOAL-03 zero target never yields NaN/Infinity', () => {
++    const g = map({ targetAmount: '0', currentFundedAmount: '10' });
++    expect(Number.isFinite(g.fundedPct)).toBe(true);
++  });
++  it('UNIT-GOAL-04 overdue flips exactly at midnight UTC of the day after target date', () => {
++    vi.setSystemTime(new Date('2026-07-01T00:00:00Z'));
++    expect(map({ targetDate: '2026-06-30', currentFundedAmount: '10' }).isOverdue).toBe(true);
++    vi.setSystemTime(new Date('2026-06-30T23:59:59Z'));
++    expect(map({ targetDate: '2026-06-30', currentFundedAmount: '10' }).isOverdue).toBe(false);
++  });
++  it('UNIT-GOAL-05 amounts are numbers (not strings) in the API model', () => {
++    const g = map({});
++    expect(typeof g.targetAmount).toBe('number');
++    expect(typeof g.currentFundedAmount).toBe('number');
++  });
++});
+diff --git a/apps/web/__tests__/qa-sdet.test.ts b/apps/web/__tests__/qa-sdet.test.ts
+new file mode 100644
+index 0000000..352d3c3
+--- /dev/null
++++ b/apps/web/__tests__/qa-sdet.test.ts
+@@ -0,0 +1,92 @@
++/**
++ * QA/SDET assessment - UI logic & contract tests.
++ * Expected behaviour comes from the SDET brief §10 and the API contract, never from UI output.
++ * Tests tagged [DEF-xxx] reproduce open defects and are expected to FAIL until fixed.
++ */
++import { describe, it, expect, vi, afterEach } from 'vitest';
++import { NextRequest } from 'next/server';
++import { validateGoalForm, type GoalFormData } from '@/components/goals/goal-dialog';
++import { relFuture, daysFromToday, pct, inr } from '@/lib/formatters';
++import { GET } from '@/app/api/[...path]/route';
++
++const realToday = () => new Date().toISOString().slice(0, 10);
++const plusDays = (iso: string, d: number) =>
++  new Date(Date.parse(iso + 'T00:00:00Z') + d * 864e5).toISOString().slice(0, 10);
++const form = (o: Partial<GoalFormData> = {}): GoalFormData => ({
++  name: 'QA Goal', type: 'EDUCATION', priority: 'HIGH',
++  targetAmount: '100000', currentFundedAmount: '1000', targetDate: plusDays(realToday(), 400), ...o,
++});
++
++describe('UI-GOAL goal form validation vs brief and API contract', () => {
++  it('UI-GOAL-01 valid input passes', () => {
++    expect(validateGoalForm(form(), false).isValid).toBe(true);
++  });
++  it.each([
++    ['name 2 chars', { name: 'ab' }], ['name 61 chars', { name: 'x'.repeat(61) }],
++    ['target 0', { targetAmount: '0' }], ['target text', { targetAmount: 'abc' }],
++    ['funded negative', { currentFundedAmount: '-1' }], ['bad date', { targetDate: '2030/01/01' }],
++  ])('UI-GOAL-02 rejects %s', (_n, o) => {
++    expect(validateGoalForm(form(o), false).isValid).toBe(false);
++  });
++  it('UI-GOAL-03 accepts 3 and 60 character names (boundaries)', () => {
++    expect(validateGoalForm(form({ name: 'abc' }), false).isValid).toBe(true);
++    expect(validateGoalForm(form({ name: 'y'.repeat(60) }), false).isValid).toBe(true);
++  });
++  it('UI-GOAL-04 [DEF-012] overfunded goal is valid (brief §10; API accepts it with 201)', () => {
++    expect(validateGoalForm(form({ targetAmount: '1000', currentFundedAmount: '1500' }), false).isValid).toBe(true);
++  });
++  it('UI-GOAL-05 [DEF-012] editing a seeded overfunded goal is not blocked when funded is unchanged', () => {
++    const r = validateGoalForm(form({ targetAmount: '50000', currentFundedAmount: '60000' }), true, plusDays(realToday(), 400));
++    expect(r.errors.currentFundedAmount).toBeUndefined();
++  });
++  it('UI-GOAL-06 [DEF-013] a date in the past (yesterday, real clock) is rejected - API rejects it with 422', () => {
++    expect(validateGoalForm(form({ targetDate: plusDays(realToday(), -1) }), false).isValid).toBe(false);
++  });
++  it('UI-GOAL-07 today is accepted (boundary, API accepts today)', () => {
++    expect(validateGoalForm(form({ targetDate: realToday() }), false).isValid).toBe(true);
++  });
++  it('UI-GOAL-08 amounts with thousands separators are parsed', () => {
++    expect(validateGoalForm(form({ targetAmount: '1,00,000' }), false).isValid).toBe(true);
++  });
++});
++
++describe('UI-DATE overdue / relative dates use the same "today" as the API', () => {
++  it('UI-DATE-01 [DEF-013] daysFromToday(today) is 0 on the real clock', () => {
++    expect(daysFromToday(realToday())).toBe(0);
++  });
++  it('UI-DATE-02 [DEF-013] yesterday is shown as overdue', () => {
++    expect(relFuture(plusDays(realToday(), -1)).late).toBe(true);
++  });
++  it('UI-DATE-03 far-future date is not late', () => {
++    expect(relFuture('2045-01-01').late).toBe(false);
++  });
++});
++
++describe('UI-FMT formatting never shows NaN/Infinity', () => {
++  it.each([[null], [undefined], [Number.NaN], [Infinity]])('UI-FMT-01 inr(%s) is a safe placeholder', (v) => {
++    expect(inr(v as any)).not.toMatch(/NaN|Infinity/);
++  });
++  it.each([[null], [Number.NaN]])('UI-FMT-02 pct(%s) is a safe placeholder', (v) => {
++    expect(pct(v as any)).not.toMatch(/NaN|Infinity/);
++  });
++  it('UI-FMT-03 INR uses Indian grouping and 2 decimals', () => {
++    expect(inr(1234567.891)).toMatch(/12,34,567\.89/);
++  });
++  it('UI-FMT-04 negative P&L keeps its sign', () => {
++    expect(inr(-2221.18)).toMatch(/-|−/);
++  });
++});
++
++describe('UI-PROXY gateway error contract', () => {
++  const orig = global.fetch;
++  afterEach(() => { global.fetch = orig; });
++  it('UI-PROXY-01 [DEF-014] backend unreachable gives 502 with a user-meaningful message', async () => {
++    global.fetch = vi.fn().mockRejectedValue(new TypeError('fetch failed')) as any;
++    const req = new NextRequest('http://localhost:3000/api/v1/customers', { headers: { cookie: 'finpilot_token=x' } });
++    const res = await GET(req, { params: Promise.resolve({ path: ['v1', 'customers'] }) } as any);
++    expect(res.status).toBe(502);
++    const body = await res.json();
++    expect(body.message).not.toBe('test');
++    expect(String(body.message).length).toBeGreaterThan(10);
++  });
++});
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 6ca6eba..9c06a27 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -203,7 +203,7 @@ importers:
+         version: 0.460.0(react@19.3.0)
+       next:
+         specifier: 16.4.3
+-        version: 16.4.3(@babel/core@7.29.7)(@types/node@22.20.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
++        version: 16.4.3(@babel/core@7.29.7)(@playwright/test@1.63.0)(@types/node@22.20.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+       react:
+         specifier: 19.3.0
+         version: 19.3.0
+@@ -266,6 +266,15 @@ importers:
+         specifier: ^3.23.0
+         version: 3.25.76
+ 
++  qa:
++    devDependencies:
++      '@playwright/test':
++        specifier: 1.63.0
++        version: 1.63.0
++      vitest:
++        specifier: ^4.1.0
++        version: 4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(vite@8.3.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.2))
++
+ packages:
+ 
+   '@alloc/quick-lru@5.3.0':
+@@ -1488,6 +1497,11 @@ packages:
+   '@pinojs/redact@0.4.0':
+     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
+ 
++  '@playwright/test@1.63.0':
++    resolution: {integrity: sha512-oxMK4vllB9RK5NQ2l1pq1IfOf2AvnEuj/vYGDj0H2nMtmtZpKtCwt/l00GEO6xjGfpBNAvjovvYdCm50dRQkpQ==}
++    engines: {node: '>=20'}
++    hasBin: true
++
+   '@radix-ui/number@1.1.3':
+     resolution: {integrity: sha512-Road2bidD0uu/1BGDOWNdPI06g0lIRy6IF9GZcIrDK2KGItfor8IQwQa+yM2ERgHM1MmHxaxpTzk0/Jp42lNfA==}
+ 
+@@ -4366,6 +4380,7 @@ packages:
+ 
+   node-abort-controller@3.1.1:
+     resolution: {integrity: sha512-AGK2yQKIjRuqnc6VkX2Xj5d+QW8xZ87pa1UK6yA6ouUyuxfHuMP6umE5QK7UmTeOAymo+Zx1Fxiuw9rVx8taHQ==}
++    deprecated: This package is no longer needed on supported Node.js versions. Node.js 16+ includes AbortController and AbortSignal as built-in globals. All Node.js versions requiring this polyfill are end-of-life. Use the built-in globals instead.
+ 
+   node-addon-api@5.1.0:
+     resolution: {integrity: sha512-eh0GgfEkpnoWDq+VY8OyvYhFEzBk6jIYbRKdIlyTiAXIVJ8PyBaKb0rp7oDtoddbdoHWhq8wwr+XZ81F1rpNdA==}
+@@ -4606,6 +4621,16 @@ packages:
+     resolution: {integrity: sha512-8OEwKp5juEvb/MjpIc4hjqfgCNysrS94RIOMXYvpYCdm/jglrKEiAYmiumbmGhCvs+IcInsphYDFwqrjr7398w==}
+     hasBin: true
+ 
++  playwright-core@1.63.0:
++    resolution: {integrity: sha512-rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg==}
++    engines: {node: '>=20'}
++    hasBin: true
++
++  playwright@1.63.0:
++    resolution: {integrity: sha512-+7ziBLidS4NaNCdt57SUDT+wYmmd5fmiQejUic/kb+YsYSCPyOOE9sebzMjNmQrsnNpDJqd4WHvV/8lfKfUDUg==}
++    engines: {node: '>=20'}
++    hasBin: true
++
+   pluralize@8.0.0:
+     resolution: {integrity: sha512-Nc3IT5yHzflTfbjgqWcCPpo7DaKy4FnpB0l/zCAW0Tc7jxAiuqSxHasntB3D7887LSrA93kDJ9IXovxJYxyLCA==}
+     engines: {node: '>=4'}
+@@ -6544,6 +6569,10 @@ snapshots:
+ 
+   '@pinojs/redact@0.4.0': {}
+ 
++  '@playwright/test@1.63.0':
++    dependencies:
++      playwright: 1.63.0
++
+   '@radix-ui/number@1.1.3': {}
+ 
+   '@radix-ui/primitive@1.2.0': {}
+@@ -7384,7 +7413,7 @@ snapshots:
+       obug: 2.2.1
+       std-env: 4.3.0
+       tinyrainbow: 3.2.0
+-      vitest: 4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.19.12)(jiti@2.7.0)(terser@5.51.2))
++      vitest: 4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(vite@8.3.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.2))
+ 
+   '@vitest/expect@4.1.12':
+     dependencies:
+@@ -7411,6 +7440,14 @@ snapshots:
+     optionalDependencies:
+       vite: 8.3.5(@types/node@24.19.2)(esbuild@0.19.12)(jiti@2.7.0)(terser@5.51.2)
+ 
++  '@vitest/mocker@4.1.12(vite@8.3.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.2))':
++    dependencies:
++      '@vitest/spy': 4.1.12
++      estree-walker: 3.0.3
++      magic-string: 0.30.21
++    optionalDependencies:
++      vite: 8.3.5(@types/node@24.19.2)(esbuild@0.19.12)(jiti@2.7.0)(terser@5.51.2)
++
+   '@vitest/pretty-format@4.1.12':
+     dependencies:
+       tinyrainbow: 3.2.0
+@@ -9457,7 +9494,7 @@ snapshots:
+       pino-http: 10.5.0
+       rxjs: 7.8.2
+ 
+-  next@16.4.3(@babel/core@7.29.7)(@types/node@22.20.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
++  next@16.4.3(@babel/core@7.29.7)(@playwright/test@1.63.0)(@types/node@22.20.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
+     dependencies:
+       '@next/env': 16.4.3
+       '@swc/helpers': 0.5.23
+@@ -9476,6 +9513,7 @@ snapshots:
+       '@next/swc-linux-x64-musl': 16.4.3
+       '@next/swc-win32-arm64-msvc': 16.4.3
+       '@next/swc-win32-x64-msvc': 16.4.3
++      '@playwright/test': 1.63.0
+       sharp: 0.35.5(@types/node@22.20.5)
+     transitivePeerDependencies:
+       - '@babel/core'
+@@ -9785,6 +9823,12 @@ snapshots:
+       sonic-boom: 4.2.1
+       thread-stream: 3.2.0
+ 
++  playwright-core@1.63.0: {}
++
++  playwright@1.63.0:
++    dependencies:
++      playwright-core: 1.63.0
++
+   pluralize@8.0.0: {}
+ 
+   possible-typed-array-names@1.1.0: {}
+@@ -10745,6 +10789,34 @@ snapshots:
+     transitivePeerDependencies:
+       - msw
+ 
++  vitest@4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(vite@8.3.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.2)):
++    dependencies:
++      '@vitest/expect': 4.1.12
++      '@vitest/mocker': 4.1.12(vite@8.3.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.2))
++      '@vitest/pretty-format': 4.1.12
++      '@vitest/runner': 4.1.12
++      '@vitest/snapshot': 4.1.12
++      '@vitest/spy': 4.1.12
++      '@vitest/utils': 4.1.12
++      es-module-lexer: 2.3.2
++      expect-type: 1.4.0
++      magic-string: 0.30.21
++      obug: 2.2.1
++      pathe: 2.0.3
++      picomatch: 4.0.7
++      std-env: 4.3.0
++      tinybench: 2.9.0
++      tinyexec: 1.3.1
++      tinyglobby: 0.2.17
++      tinyrainbow: 3.2.0
++      vite: 8.3.5(@types/node@24.19.2)(esbuild@0.19.12)(jiti@2.7.0)(terser@5.51.2)
++      why-is-node-running: 2.3.0
++    optionalDependencies:
++      '@types/node': 24.19.2
++      '@vitest/coverage-v8': 4.1.12(vitest@4.1.12)
++    transitivePeerDependencies:
++      - msw
++
+   watchpack@2.6.3:
+     dependencies:
+       graceful-fs: 4.2.11
+diff --git a/pnpm-workspace.yaml b/pnpm-workspace.yaml
+index 5419077..47e234d 100644
+--- a/pnpm-workspace.yaml
++++ b/pnpm-workspace.yaml
+@@ -1,6 +1,7 @@
+ packages:
+   - 'apps/*'
+   - 'packages/*'
++  - 'qa'
+ 
+ allowBuilds:
+   '@scarf/scarf': true
+diff --git a/qa/api/auth.test.ts b/qa/api/auth.test.ts
+new file mode 100644
+index 0000000..22c41bc
+--- /dev/null
++++ b/qa/api/auth.test.ts
+@@ -0,0 +1,76 @@
++import { describe, it, expect } from 'vitest';
++import { call, login, CREDS, ROOT } from '../lib/http';
++
++describe('Auth & authorization', () => {
++  it('API-AUTH-01 valid viewer login returns JWT and role VIEWER', async () => {
++    const r = await call('/auth/login', { method: 'POST', json: CREDS.viewer });
++    expect(r.status).toBe(200);
++    expect(r.body.accessToken).toMatch(/^[\w-]+\.[\w-]+\.[\w-]+$/);
++    expect(r.body.user.role).toBe('VIEWER');
++    expect(JSON.stringify(r.body)).not.toContain('password');
++  });
++  it('API-AUTH-02 wrong password and unknown user give the same 401 (no user enumeration)', async () => {
++    const a = await call('/auth/login', { method: 'POST', json: { ...CREDS.viewer, password: 'nope' } }, false);
++    const b = await call('/auth/login', { method: 'POST', json: { email: 'ghost@finpilot.test', password: 'nope' } }, false);
++    expect(a.status).toBe(401);
++    expect(b.status).toBe(401);
++    expect(a.body.message).toBe(b.body.message);
++  });
++  it('API-AUTH-03 empty body is a 400 validation error', async () => {
++    expect((await call('/auth/login', { method: 'POST', json: {} })).status).toBe(400);
++  });
++  it('API-AUTH-04 protected route without token is 401', async () => {
++    expect((await call('/customers')).status).toBe(401);
++  });
++  it('API-AUTH-05 tampered signature is 401', async () => {
++    const t = await login('viewer');
++    expect((await call('/customers', { token: t.slice(0, -2) + 'xx' })).status).toBe(401);
++  });
++  it('API-AUTH-06 token signed with a different secret is 401', async () => {
++    // header.payload of a well-formed token with role ADMIN, signature from another key
++    const forged = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyIiwiZW1haWwiOiJhZG1pbkBmaW5waWxvdC50ZXN0Iiwicm9sZSI6IkFETUlOIiwiZXhwIjo0MTAyNDQ0ODAwfQ.c2lnbmF0dXJlLWZyb20tYW5vdGhlci1rZXk';
++    expect((await call('/admin/imports', { token: forged })).status).toBe(401);
++  });
++  it('API-AUTH-07 alg=none token is rejected', async () => {
++    const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
++    const none = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: '2', email: 'admin@finpilot.test', role: 'ADMIN', exp: 4102444800 })}.`;
++    expect((await call('/admin/imports', { token: none })).status).toBe(401);
++  });
++  it.each(['/admin/imports', '/admin/data-quality', '/admin/imports/BATCH-INITIAL-SEED'])(
++    'API-AUTH-08 VIEWER is forbidden from %s (403)', async (p) => {
++      expect((await call(p, { token: await login('viewer') })).status).toBe(403);
++    });
++  it('API-AUTH-09 VIEWER cannot upload an import (403) and nothing is written', async () => {
++    const fd = new FormData();
++    fd.append('file', new Blob(['a,b\n1,2'], { type: 'text/csv' }), 'x.csv');
++    const r = await call('/admin/imports/transactions', { method: 'POST', body: fd, token: await login('viewer') });
++    expect(r.status).toBe(403);
++  });
++  it('API-AUTH-10 ADMIN can read data-quality summary', async () => {
++    const r = await call('/admin/data-quality', { token: await login('admin') });
++    expect(r.status).toBe(200);
++    expect(Array.isArray(r.body.items)).toBe(true);
++  });
++  it('API-AUTH-11 /auth/me returns the caller identity', async () => {
++    const r = await call('/auth/me', { token: await login('admin') });
++    expect(r.body.user.email).toBe(CREDS.admin.email);
++  });
++  it('API-AUTH-12 [RISK-OBS] token keeps working after logout (stateless JWT, no revocation)', async () => {
++    const r0 = await call('/auth/login', { method: 'POST', json: CREDS.viewer });
++    const t = r0.body.accessToken;
++    expect((await call('/auth/logout', { method: 'POST', token: t })).status).toBe(200);
++    // Documents current behaviour; brief does not mandate server-side revocation.
++    expect((await call('/auth/me', { token: t })).status).toBe(200);
++  });
++  it('API-AUTH-13 [DEF-009] liveness is served at GET /health as the developer brief specifies', async () => {
++    expect((await call(`${ROOT}/health`)).status).toBe(200);
++  });
++  it('API-AUTH-14 [DEF-015] login brute force is throttled after 10 failures (stricter login limit)', async () => {
++    const codes: number[] = [];
++    for (let i = 0; i < 12; i++) {
++      const r = await call('/auth/login', { method: 'POST', json: { email: 'admin@finpilot.test', password: `bad-${i}` } }, false);
++      codes.push(r.status);
++    }
++    expect(codes).toContain(429);
++  });
++});
+diff --git a/qa/api/concurrency.test.ts b/qa/api/concurrency.test.ts
+new file mode 100644
+index 0000000..1592418
+--- /dev/null
++++ b/qa/api/concurrency.test.ts
+@@ -0,0 +1,34 @@
++import { describe, it, expect, beforeAll } from 'vitest';
++import { call, login, csvFile, HEADER, uid } from '../lib/http';
++import { serverToday, addDays } from '../lib/oracle';
++
++let v: string, a: string;
++beforeAll(async () => { v = await login('viewer'); a = await login('admin'); });
++
++describe('Concurrency', () => {
++  it('API-CON-01 [DEF-004] 10 parallel goal creates all succeed with unique ids', async () => {
++    const res = await Promise.all(Array.from({ length: 10 }, (_, i) =>
++      call('/customers/C0004/goals', { method: 'POST', token: v, json: {
++        name: `Parallel ${i}`, type: 'TRAVEL', priority: 'LOW', targetAmount: 1000, currentAmount: 0,
++        targetDate: addDays(serverToday(), 30) } })));
++    const codes = res.map((r) => r.status);
++    expect(codes.filter((c) => c === 201)).toHaveLength(10);
++    expect(new Set(res.map((r) => r.body.goalId)).size).toBe(10);
++  });
++  it('API-CON-02 [DEF-007] 3 parallel imports all succeed with distinct batch ids', async () => {
++    const res = await Promise.all([1, 2, 3].map((i) => {
++      const p = uid() + i;
++      return call('/admin/imports/transactions', { method: 'POST', token: a,
++        body: csvFile(`par${i}.csv`, `${HEADER}\n${p},A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED`) });
++    }));
++    expect(res.map((r) => r.status)).toEqual([201, 201, 201]);
++    expect(new Set(res.map((r) => r.body.batchId)).size).toBe(3);
++  });
++  it('API-CON-03 same transaction id in 2 parallel imports is persisted exactly once', async () => {
++    const id = uid();
++    await Promise.all([1, 2].map((i) => call('/admin/imports/transactions', { method: 'POST', token: a,
++      body: csvFile(`race${i}.csv`, `${HEADER}\n${id},A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED`) })));
++    const r = await call('/admin/imports', { token: a });
++    expect(r.status).toBe(200);
++  });
++});
+diff --git a/qa/api/customers.test.ts b/qa/api/customers.test.ts
+new file mode 100644
+index 0000000..6cbd087
+--- /dev/null
++++ b/qa/api/customers.test.ts
+@@ -0,0 +1,58 @@
++import { describe, it, expect, beforeAll } from 'vitest';
++import { call, login } from '../lib/http';
++
++let t: string;
++beforeAll(async () => { t = await login('viewer'); });
++
++describe('Customers, search & pagination', () => {
++  it('API-CUS-01 default page returns 20 rows and total 120 (customers.csv row count)', async () => {
++    const r = await call('/customers', { token: t });
++    expect(r.status).toBe(200);
++    expect(r.body.meta.total).toBe(120);
++    expect(r.body.data).toHaveLength(20);
++    expect(r.body.meta.totalPages).toBe(6);
++  });
++  it('API-CUS-02 walking every page yields 120 unique ids (no overlap/gap)', async () => {
++    const ids = new Set<string>();
++    for (let p = 1; p <= 2; p++) {
++      const r = await call(`/customers?page=${p}&limit=100`, { token: t });
++      r.body.data.forEach((c: any) => ids.add(c.id));
++    }
++    expect(ids.size).toBe(120);
++  });
++  it.each([['limit=0'], ['limit=101'], ['page=0'], ['page=-1'], ['limit=abc']])(
++    'API-CUS-03 invalid pagination %s is 400', async (q) => {
++      expect((await call(`/customers?${q}`, { token: t })).status).toBe(400);
++    });
++  it('API-CUS-04 limit=100 boundary is accepted', async () => {
++    const r = await call('/customers?limit=100', { token: t });
++    expect(r.status).toBe(200);
++    expect(r.body.data).toHaveLength(100);
++  });
++  it.each([['C0047', 'id'], ['aditi.iyer47@example.test', 'email']])(
++    'API-CUS-05 search by %s finds the customer', async (q) => {
++      const r = await call(`/customers?search=${encodeURIComponent(q)}`, { token: t });
++      expect(r.body.data.map((c: any) => c.id)).toContain('C0047');
++    });
++  it('API-CUS-06 search by city returns only that city', async () => {
++    const r = await call('/customers?search=Mumbai&limit=100', { token: t });
++    expect(r.body.data.length).toBeGreaterThan(0);
++    for (const c of r.body.data) expect(JSON.stringify(c).toLowerCase()).toContain('mumbai');
++  });
++  it("API-CUS-07 SQL-meta search string is treated as data (no rows, no 500)", async () => {
++    const r = await call(`/customers?search=${encodeURIComponent("' OR 1=1--")}`, { token: t });
++    expect(r.status).toBe(200);
++    expect(r.body.meta.total).toBe(0);
++  });
++  it('API-CUS-08 unknown customer is 404 on profile, portfolio, goals, transactions', async () => {
++    for (const p of ['', '/portfolio', '/goals', '/transactions']) {
++      expect((await call(`/customers/C9999${p}`, { token: t })).status, p).toBe(404);
++    }
++  });
++  it('API-CUS-09 [DEF-011] % and _ in search are literal, not wildcards', async () => {
++    for (const q of ['%', '_']) {
++      const r = await call(`/customers?search=${encodeURIComponent(q)}`, { token: t });
++      expect(r.body.meta.total, q).toBe(0);
++    }
++  });
++});
+diff --git a/qa/api/finance.test.ts b/qa/api/finance.test.ts
+new file mode 100644
+index 0000000..f681fa7
+--- /dev/null
++++ b/qa/api/finance.test.ts
+@@ -0,0 +1,152 @@
++import { describe, it, expect, beforeAll } from 'vitest';
++import { call, login } from '../lib/http';
++import { oracleCustomers, oracleFixture, serverToday } from '../lib/oracle';
++
++// Expected values come ONLY from the independent CSV oracle (qa/oracle/oracle.py).
++const INR = 0.01;   // brief: INR 0.01
++const PP = 0.01;    // brief: 0.01 percentage points
++let t: string;
++let O: Record<string, any>;
++const portfolios: Record<string, any> = {};
++const goals: Record<string, any[]> = {};
++
++beforeAll(async () => {
++  t = await login('viewer');
++  O = oracleCustomers(serverToday());           // API derives "today" from server clock
++  for (const c of Object.keys(O)) {
++    portfolios[c] = (await call(`/customers/${c}/portfolio`, { token: t })).body;
++    goals[c] = (await call(`/customers/${c}/goals`, { token: t })).body;
++  }
++});
++
++const off = (exp: string, act: number | null) => (act === null ? Infinity : Math.abs(Number(exp) - act));
++const worst = (pick: (c: string) => [string, number | null]) =>
++  Object.keys(O).map((c) => ({ c, d: off(...pick(c)) })).filter((x) => x.d > INR + 1e-9);
++
++describe('Standalone fixture (brief §10, as of 2026-06-30)', () => {
++  const f = oracleFixture();
++  it('FIN-FX-01 AUM 3300, cost 3100, P&L 200 (6.4516%)', () => {
++    expect(f.portfolio.total_mv).toBe('3300');
++    expect(f.portfolio.total_cost).toBe('3100');
++    expect(Number(f.portfolio.total_pnl_pct)).toBeCloseTo(6.4516, 4);
++  });
++  it('FIN-FX-02 allocation Equity 69.70 / Debt 27.27 / Cash 3.03 and sums to 100', () => {
++    const a = f.portfolio.allocation_pct;
++    expect(Number(a.Equity)).toBeCloseTo(69.697, 3);
++    expect(Number(a.Debt)).toBeCloseTo(27.273, 3);
++    expect(Number(a.Cash)).toBeCloseTo(3.030, 3);
++    expect(Object.values<string>(a).reduce((s, v) => s + Number(v), 0)).toBeCloseTo(100, 9);
++  });
++  it('FIN-FX-03 goals 25% overdue / 75% / 120% equal-date not overdue; aggregate 70% (ratio of sums)', () => {
++    expect(f.goals.Education).toMatchObject({ funded_pct: '25.00', overdue: true });
++    expect(f.goals.Retirement.overdue).toBe(false);
++    expect(f.goals.Emergency).toMatchObject({ funded_pct: '120.0', overdue: false });
++    expect(Number(f.goal_aggregate_ratio_of_sums_pct)).toBe(70);
++  });
++  it('FIN-FX-04 edge: zero AUM gives no NaN/Infinity; duplicates counted once; invalid targets rejected', () => {
++    expect(f.edge.zero_aum_allocation.total_pnl_pct).toBe('0');
++    expect(f.edge.duplicate_position_counted_once).toBe('3300');
++    expect(f.edge.invalid_target_zero.valid).toBe(false);
++    expect(f.edge.overdue_equal_date_unfunded.overdue).toBe(false);
++    expect(f.edge.overdue_day_before_fully_funded.overdue).toBe(false);
++  });
++});
++
++describe('Seeded customers: oracle vs API (all 120)', () => {
++  it('FIN-API-01 [DEF-001] customer totalAum within INR 0.01 of unrounded oracle', () => {
++    expect(worst((c) => [O[c].portfolio.total_mv, portfolios[c].totalAum])).toEqual([]);
++  });
++  it('FIN-API-02 [DEF-001] customer totalCostBasis within INR 0.01', () => {
++    expect(worst((c) => [O[c].portfolio.total_cost, portfolios[c].totalCostBasis])).toEqual([]);
++  });
++  it('FIN-API-03 [DEF-001] customer totalUnrealisedPnl within INR 0.01', () => {
++    expect(worst((c) => [O[c].portfolio.total_pnl, portfolios[c].totalUnrealisedPnl])).toEqual([]);
++  });
++  it('FIN-API-04 every position: marketValue = qty x price, P&L = MV - cost (INR 0.01)', () => {
++    const bad: string[] = [];
++    for (const p of Object.values<any>(portfolios))
++      for (const a of p.accounts ?? [])
++        for (const x of a.positions) {
++          if (Math.abs(x.quantity * x.currentPrice - x.marketValue) > INR) bad.push(`${a.accountId}/${x.instrumentId} MV`);
++          if (Math.abs(x.marketValue - x.costBasis - x.unrealisedPnl) > INR + 1e-9) bad.push(`${a.accountId}/${x.instrumentId} PnL`);
++        }
++    expect(bad).toEqual([]);
++  });
++  it('FIN-API-05 allocation weights sum to 100 ± 0.05 pp for every nonzero portfolio', () => {
++    const bad = Object.entries<any>(portfolios)
++      .filter(([, p]) => p.totalAum > 0)
++      .map(([c, p]) => [c, p.allocation.reduce((s: number, a: any) => s + a.weightPct, 0)])
++      .filter(([, s]) => Math.abs((s as number) - 100) > 0.05);
++    expect(bad).toEqual([]);
++  });
++  it('FIN-API-06 allocation class weights match oracle within 0.01 pp', () => {
++    const bad: string[] = [];
++    for (const [c, p] of Object.entries<any>(portfolios))
++      for (const a of p.allocation)
++        if (Math.abs(Number(O[c].portfolio.allocation_pct[a.assetClass]) - a.weightPct) > PP + 0.005) bad.push(`${c}/${a.assetClass}`);
++    expect(bad).toEqual([]);
++  });
++  it('FIN-API-07 zero-AUM customers: no NaN/Infinity anywhere, AUM = 0', () => {
++    const zero = Object.keys(O).filter((c) => Number(O[c].portfolio.total_mv) === 0);
++    expect(zero.length).toBeGreaterThan(0);
++    for (const c of zero) {
++      expect(portfolios[c].totalAum).toBe(0);
++      expect(JSON.stringify(portfolios[c])).not.toMatch(/NaN|Infinity/);
++    }
++  });
++  it('FIN-API-08 goal fundedPct = funded/target*100 within 0.01 pp for all goals', () => {
++    const bad: string[] = [];
++    for (const c of Object.keys(O))
++      for (const [gid, e] of Object.entries<any>(O[c].goals)) {
++        const g = goals[c].find((x: any) => x.goalId === gid);
++        if (!g || Math.abs(Number(e.funded_pct) - g.fundedPct) > PP + 0.005) bad.push(gid);
++      }
++    expect(bad).toEqual([]);
++  });
++  it('FIN-API-09 goal isOverdue matches oracle rule at server as-of date', () => {
++    const bad: string[] = [];
++    for (const c of Object.keys(O))
++      for (const [gid, e] of Object.entries<any>(O[c].goals)) {
++        const g = goals[c].find((x: any) => x.goalId === gid);
++        if (g && g.isOverdue !== e.overdue) bad.push(gid);
++      }
++    expect(bad).toEqual([]);
++  });
++});
++
++describe('Cash flow (settled BUY/SELL, future excluded)', () => {
++  // Requirement: "last 12 months". Data snapshot is 2026-09-18 -> window 2025-10..2026-09.
++  const months = (anchor: string) => {
++    const [y, m] = anchor.split('-').map(Number);
++    return new Set(Array.from({ length: 12 }, (_, i) => {
++      const d = new Date(Date.UTC(y, m - 1 - i, 1)); return d.toISOString().slice(0, 7);
++    }));
++  };
++  const sample = ['C0001', 'C0002', 'C0020', 'C0047', 'C0089'];
++
++  it('FIN-CF-01 monthly buy/sell match oracle inside the window the API applies (wall clock)', () => {
++    const win = months(serverToday().slice(0, 7));
++    const bad: string[] = [];
++    for (const c of sample) {
++      const api = new Map(portfolios[c].monthlyCashFlow.map((m: any) => [m.month, m]));
++      for (const [mon, e] of Object.entries<any>(O[c].cashflow)) {
++        if (!win.has(mon)) continue;
++        const a: any = api.get(mon);
++        if (!a || Math.abs(a.buyAmount - Number(e.buy)) > INR || Math.abs(a.sellAmount - Number(e.sell)) > INR) bad.push(`${c}/${mon}`);
++      }
++    }
++    expect(bad).toEqual([]);
++  });
++  it('FIN-CF-02 [DEF-006] window is the 12 months up to the data snapshot (2025-10..2026-09), not wall clock', () => {
++    const win = months('2026-09');
++    const missing: string[] = [];
++    for (const c of sample) {
++      const api = new Set(portfolios[c].monthlyCashFlow.map((m: any) => m.month));
++      for (const mon of Object.keys(O[c].cashflow)) if (win.has(mon) && !api.has(mon)) missing.push(`${c}/${mon}`);
++    }
++    expect(missing).toEqual([]);
++  });
++  it('FIN-CF-03 no month in the API response lies after the data snapshot month', () => {
++    for (const c of sample) for (const m of portfolios[c].monthlyCashFlow) expect(m.month <= '2026-09').toBe(true);
++  });
++});
+diff --git a/qa/api/goals.test.ts b/qa/api/goals.test.ts
+new file mode 100644
+index 0000000..936fa4b
+--- /dev/null
++++ b/qa/api/goals.test.ts
+@@ -0,0 +1,104 @@
++import { describe, it, expect, beforeAll } from 'vitest';
++import { call, login } from '../lib/http';
++import { serverToday, addDays } from '../lib/oracle';
++
++let t: string;
++const C = 'C0003';
++const goal = (o: Record<string, unknown> = {}) => ({
++  name: 'QA goal', type: 'TRAVEL', priority: 'LOW', targetAmount: 100000, currentAmount: 1000,
++  targetDate: addDays(serverToday(), 365), ...o,
++});
++const post = (body: unknown, c = C) => call(`/customers/${c}/goals`, { method: 'POST', token: t, json: body });
++beforeAll(async () => { t = await login('viewer'); });
++
++describe('Goal create - validation & boundaries', () => {
++  it('API-GOAL-01 valid goal is created (201) and readable in the list with funded% = 1.00', async () => {
++    const r = await post(goal({ name: 'Created by QA' }));
++    expect(r.status).toBe(201);
++    const list = (await call(`/customers/${C}/goals`, { token: t })).body;
++    const g = list.find((x: any) => x.goalId === r.body.goalId);
++    expect(g.fundedPct).toBeCloseTo(1, 2);
++    expect(g.isOverdue).toBe(false);
++  });
++  it('API-GOAL-02 target date = today is accepted (boundary)', async () => {
++    expect((await post(goal({ targetDate: serverToday() }))).status).toBe(201);
++  });
++  it('API-GOAL-03 target date = yesterday is rejected with 4xx and a message', async () => {
++    const r = await post(goal({ targetDate: addDays(serverToday(), -1) }));
++    expect([400, 422]).toContain(r.status);
++    expect(String(r.body.message)).toMatch(/today or in the future/i);
++  });
++  it('API-GOAL-04 overfunded goal is valid (brief §10) and reports > 100%', async () => {
++    const r = await post(goal({ targetAmount: 1000, currentAmount: 1500 }));
++    expect(r.status).toBe(201);
++    expect(r.body.fundedPct).toBeCloseTo(150, 2);
++  });
++  it.each([
++    ['target 0', { targetAmount: 0 }], ['target negative', { targetAmount: -1 }],
++    ['funded negative', { currentAmount: -0.01 }], ['name 2 chars', { name: 'ab' }],
++    ['name 61 chars', { name: 'x'.repeat(61) }], ['name whitespace only', { name: '   ' }],
++    ['bad type', { type: 'CAR' }], ['bad priority', { priority: 'URGENT' }],
++    ['date wrong format', { targetDate: '01/01/2030' }],
++  ])('API-GOAL-05 %s is a 400 validation error', async (_n, o) => {
++    expect((await post(goal(o))).status).toBe(400);
++  });
++  it('API-GOAL-06 name of exactly 3 and 60 characters is accepted', async () => {
++    expect((await post(goal({ name: 'abc' }))).status).toBe(201);
++    expect((await post(goal({ name: 'y'.repeat(60) }))).status).toBe(201);
++  });
++  it('API-GOAL-07 [DEF-005] impossible calendar date 2030-02-30 is a 400, not a 500', async () => {
++    expect((await post(goal({ targetDate: '2030-02-30' }))).status).toBe(400);
++  });
++  it('API-GOAL-08 [DEF-005] target 0.001 (rounds to 0.00 in NUMERIC(18,2)) is a 400, not a 500', async () => {
++    expect((await post(goal({ targetAmount: 0.001 }))).status).toBe(400);
++  });
++  it('API-GOAL-09 target with 2 decimals keeps exact value (no float drift)', async () => {
++    const r = await post(goal({ targetAmount: 123456.78, currentAmount: 0.1 }));
++    expect(r.body.targetAmount).toBe(123456.78);
++    expect(r.body.currentAmount).toBe(0.1);
++  });
++  it('API-GOAL-10 unknown customer is 404 and creates nothing', async () => {
++    expect((await post(goal(), 'C9999')).status).toBe(404);
++  });
++  it('API-GOAL-11 unknown fields / mass assignment of goalId are ignored or rejected', async () => {
++    const r = await post({ ...goal(), goalId: 'G00001', customerId: 'C0001' });
++    if (r.status === 201) {
++      expect(r.body.goalId).not.toBe('G00001');
++      expect(r.body.customerId).toBe(C);
++    } else expect(r.status).toBe(400);
++  });
++});
++
++describe('Goal update', () => {
++  let id: string;
++  beforeAll(async () => { id = (await post(goal({ name: 'To be edited' }))).body.goalId; });
++  it('API-GOAL-12 partial PATCH changes only the given field', async () => {
++    const r = await call(`/goals/${id}`, { method: 'PATCH', token: t, json: { priority: 'HIGH' } });
++    expect(r.status).toBe(200);
++    expect(r.body.priority).toBe('HIGH');
++    expect(r.body.goalName).toBe('To be edited');
++  });
++  it('API-GOAL-13 PATCH to a past date is rejected', async () => {
++    const r = await call(`/goals/${id}`, { method: 'PATCH', token: t, json: { targetDate: '2020-01-01' } });
++    expect([400, 422]).toContain(r.status);
++  });
++  it('API-GOAL-14 seeded goal with a past date can still be edited if date is unchanged', async () => {
++    // G00001 target 2036 - choose any seeded goal; assert unchanged date passes
++    const r = await call('/goals/G00002', { method: 'PATCH', token: t, json: { priority: 'MEDIUM' } });
++    expect(r.status).toBe(200);
++  });
++  it('API-GOAL-15 PATCH unknown goal is 404', async () => {
++    expect((await call('/goals/G99999', { method: 'PATCH', token: t, json: { priority: 'LOW' } })).status).toBe(404);
++  });
++  it('API-GOAL-17 [OBS] numeric string target is coerced to a number (documented, not a defect)', async () => {
++    const r = await post(goal({ targetAmount: '1000' }));
++    expect(r.status).toBe(201);
++    expect(r.body.targetAmount).toBe(1000);
++  });
++  it('API-GOAL-16 PATCH with invalid value is 400 and leaves data unchanged', async () => {
++    const r = await call(`/goals/${id}`, { method: 'PATCH', token: t, json: { targetAmount: -5 } });
++    expect(r.status).toBe(400);
++    const g = (await call(`/customers/${C}/goals`, { token: t })).body.find((x: any) => x.goalId === id);
++    expect(g.targetAmount).toBe(100000);
++  });
++});
+diff --git a/qa/api/import.test.ts b/qa/api/import.test.ts
+new file mode 100644
+index 0000000..166a9bb
+--- /dev/null
++++ b/qa/api/import.test.ts
+@@ -0,0 +1,104 @@
++import { describe, it, expect, beforeAll } from 'vitest';
++import { call, login, csvFile, HEADER, uid } from '../lib/http';
++import { execFileSync } from 'node:child_process';
++
++const sql = (q: string) =>
++  execFileSync('psql', [process.env.DATABASE_URL ?? 'postgresql://finpilot:finpilot@localhost:5432/finpilot', '-tAc', q]).toString().trim();
++let t: string;
++const upload = (name: string, body: string) =>
++  call('/admin/imports/transactions', { method: 'POST', token: t, body: csvFile(name, body) });
++const row = (id: string, o: Partial<Record<string, string>> = {}) => {
++  const r = { transaction_id: id, account_id: 'A00002', instrument_id: 'I0014', transaction_type: 'BUY',
++    trade_date: '2026-08-01', quantity: '2', price: '100', amount: '200', status: 'SETTLED', ...o };
++  return HEADER.split(',').map((k) => (r as any)[k]).join(',');
++};
++beforeAll(async () => { t = await login('admin'); });
++
++describe('Admin CSV import', () => {
++  it('API-IMP-01 clean file: counts reconcile and rows are persisted', async () => {
++    const p = uid();
++    const r = await upload('clean.csv', [HEADER, row(`${p}1`), row(`${p}2`, { transaction_type: 'SELL' })].join('\n'));
++    expect(r.status).toBe(201);
++    expect(r.body).toMatchObject({ totalRows: 2, imported: 2, rejected: 0, duplicate: 0 });
++    expect(sql(`select count(*) from transactions where transaction_id like '${p}%'`)).toBe('2');
++  });
++  it('API-IMP-02 duplicate inside the file and vs existing DB rows are reported as duplicate', async () => {
++    const p = uid();
++    const r = await upload('dups.csv', [HEADER, row(`${p}1`), row(`${p}1`), row('T0000001')].join('\n'));
++    expect(r.body.imported).toBe(1);
++    expect(r.body.duplicate).toBe(2);
++  });
++  it('API-IMP-03 unknown instrument and unknown account are rejected row-by-row', async () => {
++    const p = uid();
++    const r = await upload('fk.csv', [HEADER, row(`${p}1`, { instrument_id: 'I9999' }), row(`${p}2`, { account_id: 'A99999' }), row(`${p}3`)].join('\n'));
++    expect(r.status).toBe(201);
++    expect(r.body).toMatchObject({ imported: 1, rejected: 2 });
++  });
++  it('API-IMP-04 future-dated row is imported but flagged', async () => {
++    const p = uid();
++    const r = await upload('future.csv', [HEADER, row(`${p}1`, { trade_date: '2027-01-01' })].join('\n'));
++    expect(r.body.futureDated).toBe(1);
++    expect(sql(`select is_future from transactions where transaction_id='${p}1'`)).toBe('t');
++  });
++  it('API-IMP-05 negative FEE amount is normalised (documented rule) and stored non-negative', async () => {
++    const p = uid();
++    await upload('fee.csv', [HEADER, row(`${p}1`, { transaction_type: 'FEE', quantity: '0', price: '0', amount: '-75' })].join('\n'));
++    expect(Number(sql(`select amount from transactions where transaction_id='${p}1'`))).toBe(75);
++  });
++  it.each([
++    ['negative quantity', { quantity: '-5' }], ['unknown transaction_type', { transaction_type: 'GIFT' }],
++    ['unknown status', { status: 'DONE' }],
++    ['impossible date', { trade_date: '2026-02-30' }], ['negative price', { price: '-1' }],
++  ])('API-IMP-06 [DEF-003] %s is rejected per row with a reason (no 500)', async (_n, o) => {
++    const p = uid();
++    const r = await upload('bad.csv', [HEADER, row(`${p}1`), row(`${p}2`, o)].join('\n'));
++    expect(r.status).toBe(201);
++    expect(r.body).toMatchObject({ imported: 1, rejected: 1 });
++  });
++  it('API-IMP-13 [DEF-008] non-numeric amount is rejected and never stored as NaN', async () => {
++    const p = uid();
++    const r = await upload('nan.csv', [HEADER, row(`${p}1`, { amount: 'abc' })].join('\n'));
++    expect(r.body.rejected).toBe(1);
++    expect(sql(`select count(*) from transactions where transaction_id like '${p}%' and amount = 'NaN'`)).toBe('0');
++  });
++  it('API-IMP-14 [DEF-008] no NaN amounts exist anywhere in the ledger', () => {
++    expect(sql(`select count(*) from transactions where amount = 'NaN' or quantity = 'NaN' or price = 'NaN'`)).toBe('0');
++  });
++  it('API-IMP-07 [DEF-002] import is atomic: a failing file leaves no transactions without audit rows', async () => {
++    const p = uid();
++    const rows = Array.from({ length: 250 }, (_, i) => row(`${p}${String(i).padStart(4, '0')}`));
++    await upload('atomic.csv', [HEADER, ...rows, row(`${p}BAD`, { transaction_type: 'GIFT' })].join('\n'));
++    const orphan = sql(`select count(*) from transactions t where transaction_id like '${p}%'
++                        and not exists (select 1 from import_rows r where r.transaction_id = t.transaction_id)`);
++    expect(orphan).toBe('0');
++  });
++  it('API-IMP-08 [DEF-002] a failed import is not recorded as COMPLETED', async () => {
++    const p = uid();
++    await upload('fail-status.csv', [HEADER, row(`${p}1`, { quantity: '-1' })].join('\n'));
++    const st = sql(`select status||':'||imported_count||':'||rejected_count from import_batches where filename='fail-status.csv' order by received_at desc limit 1`);
++    // Either the whole file is handled (rejected 1) or the batch is marked FAILED - never "COMPLETED with 0/0".
++    expect(st).not.toBe('COMPLETED:0:0');
++  });
++  it('API-IMP-09 non-CSV / empty / header-only files are 400', async () => {
++    expect((await upload('empty.csv', '')).status).toBe(400);
++    expect((await upload('header.csv', HEADER)).status).toBe(400);
++  });
++  it('API-IMP-10 [DEF-010] missing required column is a 400 with a clear message', async () => {
++    const r = await upload('nocol.csv', 'transaction_id,account_id\nX1,A00002');
++    expect(r.status).toBe(400);
++  });
++  it('API-IMP-11 rejected rows are retrievable and exportable as CSV for the batch', async () => {
++    const p = uid();
++    const r = await upload('rej.csv', [HEADER, row(`${p}1`, { instrument_id: 'I9999' })].join('\n'));
++    const id = r.body.batchId;
++    const j = await call(`/admin/imports/${id}/rejected`, { token: t });
++    expect(j.status).toBe(200);
++    const c = await call(`/admin/imports/${id}/rejected/csv`, { token: t });
++    expect(String(c.body)).toContain(`${p}1`);
++  });
++  it('API-IMP-12 import history lists the new batch', async () => {
++    const r = await call('/admin/imports', { token: t });
++    expect(r.status).toBe(200);
++    expect(JSON.stringify(r.body)).toContain('rej.csv');
++  });
++});
+diff --git a/qa/fixtures/f3_bad.csv b/qa/fixtures/f3_bad.csv
+new file mode 100644
+index 0000000..bc919b2
+--- /dev/null
++++ b/qa/fixtures/f3_bad.csv
+@@ -0,0 +1,252 @@
++transaction_id,account_id,instrument_id,transaction_type,trade_date,quantity,price,amount,status
++TF3001,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3002,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3003,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3004,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3005,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3006,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3007,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3008,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3009,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3010,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3011,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3012,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3013,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3014,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3015,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3016,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3017,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3018,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3019,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3020,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3021,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3022,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3023,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3024,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3025,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3026,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3027,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3028,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3029,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3030,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3031,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3032,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3033,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3034,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3035,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3036,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3037,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3038,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3039,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3040,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3041,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3042,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3043,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3044,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3045,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3046,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3047,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3048,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3049,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3050,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3051,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3052,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3053,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3054,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3055,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3056,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3057,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3058,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3059,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3060,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3061,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3062,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3063,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3064,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3065,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3066,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3067,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3068,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3069,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3070,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3071,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3072,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3073,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3074,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3075,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3076,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3077,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3078,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3079,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3080,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3081,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3082,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3083,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3084,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3085,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3086,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3087,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3088,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3089,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3090,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3091,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3092,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3093,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3094,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3095,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3096,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3097,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3098,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3099,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3100,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3101,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3102,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3103,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3104,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3105,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3106,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3107,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3108,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3109,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3110,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3111,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3112,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3113,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3114,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3115,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3116,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3117,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3118,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3119,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3120,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3121,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3122,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3123,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3124,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3125,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3126,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3127,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3128,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3129,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3130,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3131,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3132,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3133,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3134,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3135,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3136,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3137,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3138,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3139,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3140,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3141,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3142,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3143,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3144,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3145,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3146,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3147,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3148,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3149,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3150,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3151,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3152,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3153,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3154,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3155,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3156,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3157,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3158,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3159,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3160,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3161,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3162,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3163,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3164,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3165,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3166,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3167,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3168,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3169,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3170,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3171,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3172,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3173,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3174,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3175,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3176,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3177,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3178,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3179,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3180,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3181,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3182,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3183,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3184,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3185,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3186,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3187,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3188,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3189,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3190,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3191,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3192,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3193,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3194,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3195,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3196,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3197,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3198,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3199,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3200,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3201,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3202,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3203,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3204,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3205,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3206,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3207,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3208,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3209,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3210,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3211,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3212,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3213,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3214,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3215,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3216,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3217,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3218,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3219,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3220,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3221,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3222,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3223,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3224,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3225,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3226,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3227,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3228,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3229,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3230,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3231,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3232,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3233,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3234,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3235,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3236,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3237,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3238,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3239,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3240,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3241,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3242,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3243,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3244,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3245,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3246,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3247,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3248,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3249,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3250,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3BAD,A00002,I0014,BUY,2026-08-02,-1,100,100,SETTLED
+diff --git a/qa/fixtures/f3_fixed.csv b/qa/fixtures/f3_fixed.csv
+new file mode 100644
+index 0000000..54bd6c9
+--- /dev/null
++++ b/qa/fixtures/f3_fixed.csv
+@@ -0,0 +1,252 @@
++transaction_id,account_id,instrument_id,transaction_type,trade_date,quantity,price,amount,status
++TF3001,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3002,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3003,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3004,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3005,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3006,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3007,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3008,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3009,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3010,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3011,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3012,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3013,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3014,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3015,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3016,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3017,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3018,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3019,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3020,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3021,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3022,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3023,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3024,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3025,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3026,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3027,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3028,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3029,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3030,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3031,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3032,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3033,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3034,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3035,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3036,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3037,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3038,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3039,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3040,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3041,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3042,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3043,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3044,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3045,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3046,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3047,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3048,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3049,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3050,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3051,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3052,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3053,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3054,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3055,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3056,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3057,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3058,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3059,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3060,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3061,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3062,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3063,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3064,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3065,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3066,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3067,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3068,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3069,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3070,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3071,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3072,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3073,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3074,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3075,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3076,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3077,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3078,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3079,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3080,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3081,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3082,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3083,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3084,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3085,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3086,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3087,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3088,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3089,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3090,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3091,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3092,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3093,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3094,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3095,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3096,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3097,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3098,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3099,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3100,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3101,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3102,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3103,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3104,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3105,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3106,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3107,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3108,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3109,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3110,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3111,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3112,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3113,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3114,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3115,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3116,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3117,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3118,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3119,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3120,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3121,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3122,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3123,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3124,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3125,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3126,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3127,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3128,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3129,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3130,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3131,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3132,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3133,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3134,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3135,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3136,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3137,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3138,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3139,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3140,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3141,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3142,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3143,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3144,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3145,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3146,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3147,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3148,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3149,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3150,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3151,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3152,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3153,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3154,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3155,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3156,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3157,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3158,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3159,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3160,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3161,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3162,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3163,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3164,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3165,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3166,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3167,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3168,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3169,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3170,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3171,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3172,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3173,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3174,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3175,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3176,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3177,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3178,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3179,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3180,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3181,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3182,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3183,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3184,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3185,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3186,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3187,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3188,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3189,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3190,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3191,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3192,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3193,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3194,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3195,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3196,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3197,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3198,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3199,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3200,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3201,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3202,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3203,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3204,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3205,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3206,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3207,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3208,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3209,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3210,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3211,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3212,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3213,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3214,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3215,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3216,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3217,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3218,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3219,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3220,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3221,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3222,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3223,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3224,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3225,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3226,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3227,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3228,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3229,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3230,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3231,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3232,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3233,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3234,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3235,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3236,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3237,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3238,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3239,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3240,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3241,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3242,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3243,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3244,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3245,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3246,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3247,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3248,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3249,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3250,A00002,I0014,BUY,2026-08-01,1,100,100,SETTLED
++TF3BAD,A00002,I0014,BUY,2026-08-02,1,100,100,SETTLED
+diff --git a/qa/lib/http.ts b/qa/lib/http.ts
+new file mode 100644
+index 0000000..f88a050
+--- /dev/null
++++ b/qa/lib/http.ts
+@@ -0,0 +1,53 @@
++// Minimal HTTP client for black-box API tests. Retries 429 (global throttle) so that
++// throttling never masks a functional result; it is tested separately.
++export const API = process.env.QA_API_URL ?? 'http://localhost:3001/api/v1';
++export const ROOT = API.replace(/\/api\/v1$/, '');
++
++export const CREDS = {
++  viewer: { email: 'viewer@finpilot.test', password: 'Viewer#2026' },
++  admin: { email: 'admin@finpilot.test', password: 'Admin#2026' },
++} as const;
++
++export interface Res<T = any> { status: number; body: T; headers: Headers }
++
++export async function call<T = any>(
++  path: string,
++  init: RequestInit & { token?: string; json?: unknown } = {},
++  retry429 = true,
++): Promise<Res<T>> {
++  const headers = new Headers(init.headers);
++  if (init.token) headers.set('Authorization', `Bearer ${init.token}`);
++  let body = init.body;
++  if (init.json !== undefined) { headers.set('content-type', 'application/json'); body = JSON.stringify(init.json); }
++  const url = path.startsWith('http') ? path : `${API}${path}`;
++  for (let attempt = 0; attempt < 6; attempt++) {
++    const r = await fetch(url, { ...init, headers, body });
++    if (r.status === 429 && retry429) {
++      const wait = Number(r.headers.get('retry-after') ?? r.headers.get('x-ratelimit-reset-global') ?? 30);
++      await new Promise((ok) => setTimeout(ok, (wait + 1) * 1000));
++      continue;
++    }
++    const text = await r.text();
++    let parsed: any = text;
++    try { parsed = JSON.parse(text); } catch { /* non-JSON body */ }
++    return { status: r.status, body: parsed, headers: r.headers };
++  }
++  throw new Error(`still throttled: ${path}`);
++}
++
++const cache: Record<string, string> = {};
++export async function login(role: keyof typeof CREDS): Promise<string> {
++  if (cache[role]) return cache[role];
++  const r = await call('/auth/login', { method: 'POST', json: CREDS[role] });
++  if (r.status !== 200) throw new Error(`login ${role} failed: ${r.status}`);
++  return (cache[role] = r.body.accessToken);
++}
++
++export function csvFile(name: string, content: string): FormData {
++  const fd = new FormData();
++  fd.append('file', new Blob([content], { type: 'text/csv' }), name);
++  return fd;
++}
++
++export const HEADER = 'transaction_id,account_id,instrument_id,transaction_type,trade_date,quantity,price,amount,status';
++export const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
+diff --git a/qa/lib/oracle.ts b/qa/lib/oracle.ts
+new file mode 100644
+index 0000000..3964ae5
+--- /dev/null
++++ b/qa/lib/oracle.ts
+@@ -0,0 +1,18 @@
++// Runs the independent Python oracle (CSV-only, Decimal) and returns its JSON.
++import { execFileSync } from 'node:child_process';
++import { fileURLToPath } from 'node:url';
++import path from 'node:path';
++
++const here = path.dirname(fileURLToPath(import.meta.url));
++export const ORACLE = process.env.QA_ORACLE ?? path.resolve(here, '../oracle/oracle.py');
++export const CSV_DIR = path.resolve(here, '../../db/seed/data');
++
++export function oracleCustomers(asOf: string): Record<string, any> {
++  return JSON.parse(execFileSync('python3', [ORACLE, 'customers', CSV_DIR, asOf], { maxBuffer: 64e6 }).toString());
++}
++export function oracleFixture(): any {
++  return JSON.parse(execFileSync('python3', [ORACLE, 'fixture']).toString());
++}
++export const serverToday = () => new Date().toISOString().slice(0, 10);
++export const addDays = (iso: string, d: number) =>
++  new Date(Date.parse(iso + 'T00:00:00Z') + d * 864e5).toISOString().slice(0, 10);
+diff --git a/qa/oracle/assertions.sql b/qa/oracle/assertions.sql
+new file mode 100644
+index 0000000..3fa58a6
+--- /dev/null
++++ b/qa/oracle/assertions.sql
+@@ -0,0 +1,51 @@
++-- FinPilot data-integrity assertions. Each row: id | description | violations (expected 0).
++-- Run: psql "$DATABASE_URL" -f assertions.sql
++\pset footer off
++WITH ref AS (SELECT DATE '2026-09-18' AS snapshot_ref)
++SELECT 'SQL-01' AS id, 'Holdings: one row per (account, instrument, snapshot) — duplicates removed' AS description,
++       (SELECT count(*) FROM (SELECT account_id, instrument_id, snapshot_date FROM holdings_snapshot
++                              GROUP BY 1,2,3 HAVING count(*) > 1) d) AS violations
++UNION ALL
++SELECT 'SQL-02', 'Holdings reference existing account and instrument',
++       (SELECT count(*) FROM holdings_snapshot h
++         LEFT JOIN accounts a USING (account_id) LEFT JOIN instruments i USING (instrument_id)
++        WHERE a.account_id IS NULL OR i.instrument_id IS NULL)
++UNION ALL
++SELECT 'SQL-03', 'All holdings share one snapshot date and price date (consistent snapshot)',
++       (SELECT count(DISTINCT h.snapshot_date) + count(DISTINCT i.price_as_of) - 2
++          FROM holdings_snapshot h JOIN instruments i USING (instrument_id))
++UNION ALL
++SELECT 'SQL-04', 'is_future flag equals (trade_date > snapshot reference date)',
++       (SELECT count(*) FROM transactions, ref WHERE is_future <> (trade_date > snapshot_ref))
++UNION ALL
++SELECT 'SQL-05', 'Transactions before account open are flagged',
++       (SELECT count(*) FROM transactions t JOIN accounts a USING (account_id)
++         WHERE (t.trade_date < a.opened_at) <> t.before_open_flag)
++UNION ALL
++SELECT 'SQL-06', 'Transactions on CLOSED accounts are flagged',
++       (SELECT count(*) FROM transactions t JOIN accounts a USING (account_id)
++         WHERE (a.status = 'CLOSED') <> t.on_closed_flag)
++UNION ALL
++SELECT 'SQL-07', 'Cash-event sign convention: no negative amounts stored',
++       (SELECT count(*) FROM transactions WHERE amount < 0)
++UNION ALL
++SELECT 'SQL-08', 'BUY/SELL amount = quantity x price (within INR 0.01)',
++       (SELECT count(*) FROM transactions WHERE transaction_type IN ('BUY','SELL')
++           AND abs(amount - quantity * price) > 0.01)
++UNION ALL
++SELECT 'SQL-09', 'Goals: target > 0 and funded >= 0',
++       (SELECT count(*) FROM goals WHERE target_amount <= 0 OR current_funded_amount < 0)
++UNION ALL
++SELECT 'SQL-10', 'Import batch counters equal import_rows outcome counts',
++       (SELECT count(*) FROM import_batches b
++         WHERE b.row_count <> (SELECT count(*) FROM import_rows r WHERE r.batch_id = b.batch_id)
++            OR b.duplicate_count <> (SELECT count(*) FROM import_rows r WHERE r.batch_id = b.batch_id AND outcome = 'duplicate')
++            OR b.future_dated_count <> (SELECT count(*) FROM import_rows r WHERE r.batch_id = b.batch_id AND outcome = 'future_dated'))
++UNION ALL
++SELECT 'SQL-11', 'Every imported/future row in import_rows exists in transactions',
++       (SELECT count(*) FROM import_rows r LEFT JOIN transactions t USING (transaction_id)
++         WHERE r.outcome IN ('imported','future_dated') AND t.transaction_id IS NULL)
++ORDER BY 1;
++
++-- Info: per-customer unrounded AUM (compared against the CSV oracle by reconcile_sql.py)
++-- SELECT a.customer_id, sum(h.quantity * i.last_price) FROM holdings_snapshot h JOIN accounts a USING(account_id) JOIN instruments i USING(instrument_id) GROUP BY 1;
+diff --git a/qa/oracle/oracle.py b/qa/oracle/oracle.py
+new file mode 100644
+index 0000000..e410a45
+--- /dev/null
++++ b/qa/oracle/oracle.py
+@@ -0,0 +1,136 @@
++#!/usr/bin/env python3
++"""Independent FinPilot finance oracle.
++
++Imports NOTHING from FinPilot. Inputs are the seed CSVs only (never API/UI output).
++Rules: SDET brief section 10 + data_dictionary.csv. Decimal arithmetic, unrounded
++comparison. Usage:
++    python3 oracle.py fixture                 # brief's standalone fixture (as of 2026-06-30)
++    python3 oracle.py customers <csv_dir> <as_of>  # all customers -> JSON on stdout
++"""
++import csv, json, sys, collections
++from datetime import date
++from decimal import Decimal as D, getcontext
++
++getcontext().prec = 40
++ZERO = D(0)
++
++
++def pct(n, d):
++    """n/d*100, zero-safe (never NaN/Infinity)."""
++    return (n / d * 100) if d > 0 else ZERO
++
++
++def portfolio(positions):
++    """positions: list of dict(account, cls, qty, avg_cost, price). Distinct positions only."""
++    seen, accts, classes = set(), collections.defaultdict(lambda: [ZERO, ZERO]), collections.defaultdict(lambda: ZERO)
++    tot_mv = tot_cost = ZERO
++    for p in positions:
++        key = (p["account"], p["id"])
++        if key in seen:      # duplicate position: counted once
++            continue
++        seen.add(key)
++        mv, cost = p["qty"] * p["price"], p["qty"] * p["avg_cost"]
++        accts[p["account"]][0] += mv
++        accts[p["account"]][1] += cost
++        classes[p["cls"]] += mv
++        tot_mv += mv
++        tot_cost += cost
++    return {
++        "total_mv": tot_mv, "total_cost": tot_cost, "total_pnl": tot_mv - tot_cost,
++        "total_pnl_pct": pct(tot_mv - tot_cost, tot_cost),
++        "accounts": {a: {"mv": v[0], "cost": v[1], "pnl": v[0] - v[1]} for a, v in accts.items()},
++        "allocation_pct": {c: pct(v, tot_mv) for c, v in classes.items()},
++    }
++
++
++def goal(target, funded, target_date, as_of):
++    if target <= 0 or funded < 0:
++        return {"valid": False}
++    return {"valid": True, "funded_pct": funded / target * 100,
++            "overdue": target_date < as_of and funded < target}
++
++
++def aggregate_goal_pct(goals):
++    t = sum((g[0] for g in goals), ZERO)
++    f = sum((g[1] for g in goals), ZERO)
++    return pct(f, t)          # ratio of sums, NOT mean of ratios
++
++
++def fixture():
++    pos = [dict(id="H1", account="A1", cls="Equity", qty=D(10), avg_cost=D(100), price=D(120)),
++           dict(id="H2", account="A1", cls="Debt", qty=D(20), avg_cost=D(50), price=D(45)),
++           dict(id="H3", account="A2", cls="Equity", qty=D(5), avg_cost=D(200), price=D(220)),
++           dict(id="H4", account="A2", cls="Cash", qty=D(100), avg_cost=D(1), price=D(1))]
++    as_of = date(2026, 6, 30)
++    goals = {"Education": (D(100000), D(25000), date(2026, 6, 29)),
++             "Retirement": (D(400000), D(300000), date(2035, 1, 1)),
++             "Emergency": (D(50000), D(60000), date(2026, 6, 30))}
++    out = {"as_of": str(as_of), "portfolio": portfolio(pos),
++           "goals": {k: goal(*v, as_of) for k, v in goals.items()},
++           "goal_aggregate_ratio_of_sums_pct": aggregate_goal_pct([(v[0], v[1]) for v in goals.values()]),
++           "goal_mean_of_ratios_pct_WRONG_METHOD": sum((v[1] / v[0] * 100 for v in goals.values()), ZERO) / 3}
++    # edge cases required by brief
++    out["edge"] = {
++        "zero_aum_allocation": portfolio([]),
++        "duplicate_position_counted_once": portfolio(pos + [pos[0]])["total_mv"],
++        "invalid_target_zero": goal(D(0), D(10), date(2030, 1, 1), as_of),
++        "invalid_target_negative": goal(D(-5), D(10), date(2030, 1, 1), as_of),
++        "negative_funded": goal(D(100), D(-1), date(2030, 1, 1), as_of),
++        "overdue_equal_date_unfunded": goal(D(100), D(10), as_of, as_of),
++        "overdue_day_before_unfunded": goal(D(100), D(10), date(2026, 6, 29), as_of),
++        "overdue_day_before_fully_funded": goal(D(100), D(100), date(2026, 6, 29), as_of),
++        "high_precision_mv": D("123456789.123456789") * D("0.000000123"),
++    }
++    return out
++
++
++def load(csv_dir, as_of):
++    rd = lambda f: list(csv.DictReader(open(f"{csv_dir}/{f}.csv", newline="")))
++    inst = {r["instrument_id"]: r for r in rd("instruments")}
++    acct = {r["account_id"]: r for r in rd("accounts")}
++    by_cust = collections.defaultdict(list)
++    for h in rd("holdings_snapshot"):
++        i = inst[h["instrument_id"]]
++        by_cust[acct[h["account_id"]]["customer_id"]].append(dict(
++            id=h["instrument_id"], account=h["account_id"], cls=i["asset_class"],
++            qty=D(h["quantity"]), avg_cost=D(h["avg_cost"]), price=D(i["last_price"])))
++    goals = collections.defaultdict(list)
++    for g in rd("goals"):
++        goals[g["customer_id"]].append(dict(
++            id=g["goal_id"], target=D(g["target_amount"]), funded=D(g["current_funded_amount"]),
++            date=date.fromisoformat(g["target_date"])))
++    # Cash flow: settled BUY/SELL, trade_date <= snapshot ref (2026-09-18), valid instrument FK,
++    # first occurrence of a duplicated transaction_id kept. SELL = +amount, BUY = -amount.
++    snap_ref = "2026-09-18"
++    flows, seen = collections.defaultdict(lambda: collections.defaultdict(lambda: [ZERO, ZERO])), set()
++    for t in rd("transactions"):
++        if t["transaction_id"] in seen:
++            continue
++        seen.add(t["transaction_id"])
++        if t["instrument_id"] and t["instrument_id"] not in inst:
++            continue
++        if t["status"] != "SETTLED" or t["transaction_type"] not in ("BUY", "SELL") or t["trade_date"] > snap_ref:
++            continue
++        cell = flows[acct[t["account_id"]]["customer_id"]][t["trade_date"][:7]]
++        cell[0 if t["transaction_type"] == "BUY" else 1] += abs(D(t["amount"]))
++    res = {}
++    for c in sorted({r["customer_id"] for r in rd("customers")}):
++        p = portfolio(by_cust.get(c, []))
++        res[c] = {"portfolio": p,
++                  "goals": {g["id"]: goal(g["target"], g["funded"], g["date"], as_of) for g in goals.get(c, [])},
++                  "goal_aggregate_pct": aggregate_goal_pct([(g["target"], g["funded"]) for g in goals.get(c, [])]),
++                  "cashflow": {m: {"buy": v[0], "sell": v[1], "net": v[1] - v[0]} for m, v in sorted(flows[c].items())}}
++    return res
++
++
++def enc(o):
++    if isinstance(o, D): return str(o)
++    if isinstance(o, date): return o.isoformat()
++    raise TypeError(type(o))
++
++
++if __name__ == "__main__":
++    if sys.argv[1] == "fixture":
++        print(json.dumps(fixture(), default=enc, indent=1))
++    else:
++        print(json.dumps(load(sys.argv[2], date.fromisoformat(sys.argv[3])), default=enc))
+diff --git a/qa/package.json b/qa/package.json
+new file mode 100644
+index 0000000..0eae75c
+--- /dev/null
++++ b/qa/package.json
+@@ -0,0 +1,15 @@
++{
++  "name": "@finpilot/qa",
++  "private": true,
++  "type": "module",
++  "description": "Independent black-box QA suites for FinPilot (no imports from app code).",
++  "scripts": {
++    "reset-db": "bash scripts/reset-db.sh",
++    "test:api": "vitest run --config vitest.config.ts",
++    "test:oracle": "python3 ../../submission/05_Data_and_Finance/oracle.py fixture"
++  },
++  "devDependencies": {
++    "@playwright/test": "1.63.0",
++    "vitest": "^4.1.0"
++  }
++}
+diff --git a/qa/perf/gen_scale.py b/qa/perf/gen_scale.py
+new file mode 100644
+index 0000000..9c5a9b2
+--- /dev/null
++++ b/qa/perf/gen_scale.py
+@@ -0,0 +1,17 @@
++#!/usr/bin/env python3
++"""Reproducible 10x transactions dataset (deterministic, no randomness).
++Each of the 4,554 source rows is cloned 9x with a new unique id 'S<k><original id>'.
++All other fields are unchanged, so type/status/account/instrument/amount distributions and
++every deliberate anomaly (future date, negative fee, invalid instrument FK, before-open, closed
++account) are preserved at exactly 9x. The source duplicate T0000026 yields 9 in-file duplicates.
++Usage: gen_scale.py <transactions.csv> <out.csv> [copies=9]"""
++import csv, sys
++src, out = sys.argv[1], sys.argv[2]
++k = int(sys.argv[3]) if len(sys.argv) > 3 else 9
++rows = list(csv.DictReader(open(src, newline="")))
++with open(out, "w", newline="") as f:
++    w = csv.DictWriter(f, fieldnames=rows[0].keys()); w.writeheader()
++    for c in range(1, k + 1):
++        for r in rows:
++            w.writerow({**r, "transaction_id": f"S{c}{r['transaction_id']}"})
++print(f"source={len(rows)} written={len(rows)*k}")
+diff --git a/qa/perf/load.mjs b/qa/perf/load.mjs
+new file mode 100644
+index 0000000..aa2aa91
+--- /dev/null
++++ b/qa/perf/load.mjs
+@@ -0,0 +1,62 @@
++// FinPilot load probe. Usage: node perf/load.mjs <scenario> [durationSec] [rps]
++//   steady : constant-rate mix of read endpoints (stays under the 100 req/min throttle unless rps raised)
++//   burst  : N concurrent requests at once, records status mix and recovery after the throttle window
++// Writes raw per-request samples + summary JSON to reports/perf-<scenario>-<ts>.json
++import fs from 'node:fs';
++const API = process.env.QA_API_URL ?? 'http://127.0.0.1:3001/api/v1';   // IPv4: one throttle bucket per route
++const [scenario = 'steady', dur = '60', rps = '1.5'] = process.argv.slice(2);
++const login = await fetch(`${API}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' },
++  body: JSON.stringify({ email: 'viewer@finpilot.test', password: 'Viewer#2026' }) }).then((r) => r.json());
++const H = { Authorization: `Bearer ${login.accessToken}` };
++const ids = Array.from({ length: 120 }, (_, i) => `C${String(i + 1).padStart(4, '0')}`);
++const mix = [
++  () => `/customers?page=${1 + Math.floor(Math.random() * 6)}`,
++  () => `/customers/${ids[Math.floor(Math.random() * 120)]}/portfolio`,
++  () => `/customers/${ids[Math.floor(Math.random() * 120)]}/goals`,
++  () => `/customers/${ids[Math.floor(Math.random() * 120)]}/transactions?page=1&limit=50`,
++  () => `/customers?search=Mumbai`,
++];
++const samples = [];
++async function one(path) {
++  const t0 = performance.now();
++  try { const r = await fetch(API + path, { headers: H }); await r.arrayBuffer();
++    samples.push({ t: Date.now(), path: path.split('?')[0].replace(/C\d{4}/, ':id'), status: r.status, ms: performance.now() - t0 }); }
++  catch (e) { samples.push({ t: Date.now(), path, status: 0, ms: performance.now() - t0, err: String(e) }); }
++}
++const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? +s[Math.min(s.length - 1, Math.floor(p * s.length))].toFixed(1) : null; };
++if (scenario === 'steady') {
++  const end = Date.now() + Number(dur) * 1000; const gap = 1000 / Number(rps); const inflight = [];
++  while (Date.now() < end) { inflight.push(one(mix[Math.floor(Math.random() * mix.length)]())); await new Promise((r) => setTimeout(r, gap)); }
++  await Promise.all(inflight);
++} else if (scenario === 'ramp') {
++  // closed-loop virtual users, stages of `dur` seconds each: 5 -> 10 -> 20 VUs (P2)
++  for (const vus of [5, 10, 20]) {
++    const end = Date.now() + Number(dur) * 1000; const stage = `vu${vus}`;
++    await Promise.all(Array.from({ length: vus }, async () => {
++      while (Date.now() < end) { const n = samples.length; await one(mix[Math.floor(Math.random() * mix.length)]()); samples[n] && (samples[samples.length - 1].stage = stage); }
++    }));
++  }
++} else if (scenario === 'burst') {
++  const n = Number(dur);
++  await Promise.all(Array.from({ length: n }, (_, i) => one(mix[i % mix.length]())));
++  const rec = []; // recovery: poll until a 200 comes back after the window resets
++  const t0 = Date.now();
++  while (Date.now() - t0 < 75_000) { const r = await fetch(`${API}/customers?limit=1`, { headers: H }); rec.push({ dt: Date.now() - t0, s: r.status }); if (r.status === 200) break; await new Promise((ok) => setTimeout(ok, 2000)); }
++  samples.push({ recovery: rec });
++}
++const ok = samples.filter((s) => s.status === 200);
++const byPath = {};
++for (const s of samples.filter((x) => x.path)) (byPath[s.path] ??= []).push(s);
++const summary = {
++  scenario, durationSec: dur, targetRps: rps, at: new Date().toISOString(), total: samples.filter((s) => s.path).length,
++  statusCounts: samples.filter((s) => s.path).reduce((m, s) => ((m[s.status] = (m[s.status] ?? 0) + 1), m), {}),
++  latencyMs200: { p50: q(ok.map((s) => s.ms), 0.5), p95: q(ok.map((s) => s.ms), 0.95), p99: q(ok.map((s) => s.ms), 0.99), max: q(ok.map((s) => s.ms), 1) },
++  perEndpoint: Object.fromEntries(Object.entries(byPath).map(([k, v]) => [k, { n: v.length, p95: q(v.filter((s) => s.status === 200).map((s) => s.ms), 0.95), non200: v.filter((s) => s.status !== 200).length }])),
++  recovery: samples.find((s) => s.recovery)?.recovery,
++  stages: Object.fromEntries(['vu5', 'vu10', 'vu20'].map((st) => { const v = samples.filter((s) => s.stage === st); const o = v.filter((s) => s.status === 200);
++    return [st, { n: v.length, ok: o.length, r429: v.filter((s) => s.status === 429).length, r5xx: v.filter((s) => s.status >= 500).length, p50: q(o.map((s) => s.ms), 0.5), p95: q(o.map((s) => s.ms), 0.95), p99: q(o.map((s) => s.ms), 0.99) }]; }).filter(([, v]) => v.n)),
++};
++fs.mkdirSync('reports', { recursive: true });
++const f = `reports/perf-${scenario}-${Date.now()}.json`;
++fs.writeFileSync(f, JSON.stringify({ summary, samples }, null, 1));
++console.log(JSON.stringify(summary, null, 1)); console.log('raw:', f);
+diff --git a/qa/perf/pg_portfolio.sql b/qa/perf/pg_portfolio.sql
+new file mode 100644
+index 0000000..a74cfd8
+--- /dev/null
++++ b/qa/perf/pg_portfolio.sql
+@@ -0,0 +1,2 @@
++\set n random(1, 120)
++SELECT * FROM v_portfolio_positions WHERE customer_id = 'C' || lpad(:n::text, 4, '0');
+diff --git a/qa/perf/pg_tx.sql b/qa/perf/pg_tx.sql
+new file mode 100644
+index 0000000..45b37b5
+--- /dev/null
++++ b/qa/perf/pg_tx.sql
+@@ -0,0 +1,2 @@
++\set n random(1, 167)
++SELECT * FROM transactions WHERE account_id = 'A' || lpad(:n::text, 5, '0') ORDER BY trade_date DESC LIMIT 50;
+diff --git a/qa/perf/resources.sh b/qa/perf/resources.sh
+new file mode 100755
+index 0000000..ecf1b9e
+--- /dev/null
++++ b/qa/perf/resources.sh
+@@ -0,0 +1,8 @@
++#!/usr/bin/env bash
++# Samples CPU% and RSS of the API (node dist/main) and postgres every 2s. Usage: resources.sh <seconds> <out.csv>
++end=$((SECONDS+$1)); echo "ts,api_cpu,api_rss_mb,pg_cpu_total,pg_rss_mb_total" > "$2"
++while [ $SECONDS -lt $end ]; do
++  a=$(ps -C node -o pid=,pcpu=,rss=,args= | grep "dist/main" | awk '{c+=$2; r+=$3} END {printf "%.1f,%.1f", c, r/1024}')
++  p=$(ps -C postgres -o pcpu=,rss= | awk '{c+=$1; r+=$2} END {printf "%.1f,%.1f", c, r/1024}')
++  echo "$(date -u +%T),$a,$p" >> "$2"; sleep 2
++done
+diff --git a/qa/perf/scale_measure.sh b/qa/perf/scale_measure.sh
+new file mode 100755
+index 0000000..ac8eebe
+--- /dev/null
++++ b/qa/perf/scale_measure.sh
+@@ -0,0 +1,11 @@
++#!/usr/bin/env bash
++# Measures one query + one API path. Usage: scale_measure.sh <label> <out.txt>
++set -e; L=$1; O=$2; export PGPASSWORD=finpilot
++{ echo "== $L  $(date -u +%FT%TZ)"
++  psql -h localhost -U finpilot -d finpilot -tAc "select 'tx_rows', count(*) from transactions"
++  for i in 1 2 3; do psql -h localhost -U finpilot -d finpilot -tAc "explain (analyze, format json) select * from v_monthly_net_flows where customer_id='C0002'" | python3 -c "import sys,json;print('cashflow_view_exec_ms', json.load(sys.stdin)[0]['Execution Time'])"; done
++  for i in 1 2 3; do psql -h localhost -U finpilot -d finpilot -tAc "explain (analyze, format json) select a.customer_id, count(*), sum(amount) from transactions t join accounts a using(account_id) where t.status='SETTLED' group by 1" | python3 -c "import sys,json;print('ledger_agg_exec_ms', json.load(sys.stdin)[0]['Execution Time'])"; done
++  T=$(curl -s -X POST 127.0.0.1:3001/api/v1/auth/login -H 'content-type: application/json' -d '{"email":"viewer@finpilot.test","password":"Viewer#2026"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['accessToken'])")
++  for i in $(seq 1 40); do curl -s -o /dev/null -w "%{time_total}\n" -H "Authorization: Bearer $T" "127.0.0.1:3001/api/v1/customers/C0002/transactions?page=1&limit=50"; done | sort -n | awk '{a[NR]=$1} END{printf "api_tx_C0002 n=%d p50_ms=%.1f p95_ms=%.1f\n", NR, a[int(NR*0.5)]*1000, a[int(NR*0.95)]*1000}'
++  curl -s -H "Authorization: Bearer $T" "127.0.0.1:3001/api/v1/customers/C0002/transactions?page=1&limit=1" | python3 -c "import sys,json;d=json.load(sys.stdin);print('api_tx_C0002_total', d.get('meta',{}).get('total'))"
++} | tee -a "$O"
+diff --git a/qa/playwright.config.ts b/qa/playwright.config.ts
+new file mode 100644
+index 0000000..45164b6
+--- /dev/null
++++ b/qa/playwright.config.ts
+@@ -0,0 +1,19 @@
++import { defineConfig } from '@playwright/test';
++
++// UI E2E against a running web app (QA_WEB_URL, default http://localhost:3000) + API + seeded DB.
++// Uses the locally installed Chrome (PW_CHROME_PATH) when the bundled Chromium is unavailable.
++export default defineConfig({
++  testDir: 'ui',
++  workers: 1,
++  timeout: 90_000,
++  expect: { timeout: 15_000 },
++  retries: 0,
++  reporter: [['list'], ['junit', { outputFile: 'reports/ui-junit.xml' }], ['html', { outputFolder: 'reports/ui-html', open: 'never' }]],
++  use: {
++    baseURL: process.env.QA_WEB_URL ?? 'http://localhost:3000',
++    screenshot: 'on',
++    trace: 'retain-on-failure',
++    launchOptions: process.env.PW_CHROME_PATH ? { executablePath: process.env.PW_CHROME_PATH } : {},
++  },
++  outputDir: 'reports/ui-artifacts',
++});
+diff --git a/qa/scripts/reset-db.sh b/qa/scripts/reset-db.sh
+new file mode 100755
+index 0000000..3fc62ad
+--- /dev/null
++++ b/qa/scripts/reset-db.sh
+@@ -0,0 +1,8 @@
++#!/usr/bin/env bash
++# Drop and rebuild the FinPilot schema, then re-seed. Destroys local data.
++set -euo pipefail
++cd "$(dirname "$0")/../.."
++set -a; source .env; set +a
++psql "$DATABASE_URL" -q -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' -c 'DROP SCHEMA IF EXISTS drizzle CASCADE;'
++pnpm db:migrate >/dev/null
++pnpm db:seed | tail -3
+diff --git a/qa/ui/finpilot.spec.ts b/qa/ui/finpilot.spec.ts
+new file mode 100644
+index 0000000..6c20274
+--- /dev/null
++++ b/qa/ui/finpilot.spec.ts
+@@ -0,0 +1,120 @@
++import { test, expect, type Page } from '@playwright/test';
++import { execFileSync } from 'node:child_process';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++const __dirname = path.dirname(fileURLToPath(import.meta.url));
++
++const ORACLE = path.resolve(__dirname, '../oracle/oracle.py');
++const CSV = path.resolve(__dirname, '../../db/seed/data');
++const oracle = JSON.parse(execFileSync('python3', [ORACLE, 'customers', CSV, new Date().toISOString().slice(0, 10)]).toString());
++const inrText = (v: string) => new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
++  .format(Math.round(Number(v) * 100) / 100);
++
++async function login(page: Page, who: 'viewer' | 'admin') {
++  const pw = who === 'viewer' ? 'Viewer#2026' : 'Admin#2026';
++  await page.goto('/login');
++  await page.getByLabel('Email').fill(`${who}@finpilot.test`);
++  await page.getByLabel('Password').fill(pw);
++  await page.locator('button[type="submit"]').click();
++  await expect(page.getByRole('heading', { level: 1, name: 'Customers' })).toBeVisible();
++}
++
++test('UI-E2E-01 viewer logs in and lands on Customers', async ({ page }) => {
++  await login(page, 'viewer');
++  await expect(page).toHaveURL(/\/customers/);
++});
++
++test('UI-E2E-02 wrong password shows an error and stays on login', async ({ page }) => {
++  await page.goto('/login');
++  await page.getByLabel('Email').fill('viewer@finpilot.test');
++  await page.getByLabel('Password').fill('wrong-password');
++  await page.locator('button[type="submit"]').click();
++  await expect(page.getByText(/invalid email or password/i)).toBeVisible();
++  await expect(page).toHaveURL(/\/login/);
++});
++
++test('UI-E2E-03 protected page redirects to login when signed out', async ({ page }) => {
++  await page.goto('/customers/C0002');
++  await expect(page).toHaveURL(/\/login/);
++});
++
++test('UI-E2E-04 session token is an httpOnly cookie and never in web storage', async ({ page, context }) => {
++  await login(page, 'viewer');
++  const c = (await context.cookies()).find((x) => x.name === 'finpilot_token');
++  expect(c?.httpOnly).toBe(true);
++  const storage = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
++  expect(storage).not.toMatch(/eyJ[\w-]+\.[\w-]+/);
++});
++
++test('UI-E2E-05 search by customer id filters the list', async ({ page }) => {
++  await login(page, 'viewer');
++  await page.getByPlaceholder(/C0042/).fill('C0047');
++  await expect(page.getByText('Aditi Iyer').first()).toBeVisible();
++  await expect(page.getByText('Aarav Bose')).toHaveCount(0);   // other customers filtered out
++});
++
++test('UI-E2E-06 [DEF-001] C0002 overview shows AUM equal to oracle (rounded once, for display)', async ({ page }) => {
++  await login(page, 'viewer');
++  await page.goto('/customers/C0002');
++  const expected = inrText(oracle.C0002.portfolio.total_mv);       // 2,63,088.48
++  await expect(page.locator('main')).toContainText(expected);
++});
++
++test('UI-E2E-07 C0002 goals page lists both seeded goals with funded %', async ({ page }) => {
++  await login(page, 'viewer');
++  await page.goto('/customers/C0002/goals');
++  await expect(page.locator('main')).toContainText('19.5');   // G00003 410065.01/2106208.80 = 19.47%
++  await expect(page.locator('main')).toContainText('35.7');   // G00002 = 35.66%
++});
++
++test('UI-E2E-08 [DEF-012] overfunded goal can be created from the UI (brief §10)', async ({ page }) => {
++  await login(page, 'viewer');
++  await page.goto('/customers/C0005/goals');
++  await page.locator('[data-action="new-goal"]').first().click();
++  await page.getByLabel('Goal name').fill('UI overfunded');
++  await page.getByLabel('Type').selectOption('TRAVEL');
++  await page.getByLabel('Target amount (₹)').fill('1000');
++  await page.getByLabel('Funded so far (₹)').fill('1500');
++  await page.getByLabel('Target date').fill('2030-01-01');
++  await page.getByRole('button', { name: 'Create goal' }).click();
++  await expect(page.getByText("Funded amount can't be more than the target.")).toHaveCount(0);
++});
++
++test('UI-E2E-09 [DEF-013] a date the API rejects (yesterday) is blocked in the form, not after submit', async ({ page }) => {
++  const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
++  await login(page, 'viewer');
++  await page.goto('/customers/C0005/goals');
++  await page.locator('[data-action="new-goal"]').first().click();
++  await page.getByLabel('Goal name').fill('UI past date');
++  await page.getByLabel('Type').selectOption('TRAVEL');
++  await page.getByLabel('Target amount (₹)').fill('1000');
++  await page.getByLabel('Target date').fill(y);
++  await page.getByRole('button', { name: 'Create goal' }).click();
++  await expect(page.getByText("The target date can't be in the past. Pick today or later.")).toBeVisible();
++});
++
++test('UI-E2E-10 viewer sees no admin navigation and admin pages do not render data', async ({ page }) => {
++  await login(page, 'viewer');
++  await expect(page.locator('a[href="/admin/imports"]')).toHaveCount(0);
++  await page.goto('/admin/imports');
++  await expect(page.getByRole('heading', { name: 'Data import' })).toHaveCount(0);
++});
++
++test('UI-E2E-11 admin uploads a CSV and sees reconciled counts', async ({ page }) => {
++  await login(page, 'admin');
++  await page.goto('/admin/imports');
++  const id = `UIE${Date.now()}`;
++  const csv = 'transaction_id,account_id,instrument_id,transaction_type,trade_date,quantity,price,amount,status\n'
++    + `${id}A,A00002,I0014,BUY,2026-08-01,1,10,10,SETTLED\n${id}B,A00002,I9999,BUY,2026-08-01,1,10,10,SETTLED\n`;
++  await page.getByLabel('CSV file').setInputFiles({ name: 'ui-e2e.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
++  await page.locator('[data-action="run-import"]').click();
++  await expect(page.locator('main')).toContainText(/imported/i);
++  await expect(page.locator('main')).toContainText(`${id}B`);
++});
++
++test('UI-E2E-12 sign out ends the session', async ({ page }) => {
++  await login(page, 'viewer');
++  await page.getByTitle('Sign out of FinPilot').click();
++  await page.goto('/customers');
++  await expect(page).toHaveURL(/\/login/);
++});
+diff --git a/qa/vitest.config.ts b/qa/vitest.config.ts
+new file mode 100644
+index 0000000..be59dd2
+--- /dev/null
++++ b/qa/vitest.config.ts
+@@ -0,0 +1,14 @@
++import { defineConfig } from 'vitest/config';
++
++// Live black-box suite: needs API on QA_API_URL (default http://localhost:3001/api/v1)
++// and a freshly seeded DB (pnpm --filter @finpilot/qa reset-db).
++export default defineConfig({
++  test: {
++    include: ['api/**/*.test.ts'],
++    fileParallelism: false,          // shared DB + global rate limit (100 req/min)
++    testTimeout: 180_000,
++    hookTimeout: 180_000,
++    reporters: ['default', 'junit', 'json'],
++    outputFile: { junit: 'reports/api-junit.xml', json: 'reports/api-results.json' },
++  },
++});

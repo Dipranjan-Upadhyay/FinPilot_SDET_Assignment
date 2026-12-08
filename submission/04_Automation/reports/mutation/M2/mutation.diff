@@ -1,0 +1,13 @@
+diff --git a/apps/api/src/admin/admin.controller.ts b/apps/api/src/admin/admin.controller.ts
+index cbfe1e9..a7dc91d 100644
+--- a/apps/api/src/admin/admin.controller.ts
++++ b/apps/api/src/admin/admin.controller.ts
+@@ -31,7 +31,7 @@ import { AdminService, type UploadedCsvFile } from './admin.service.js';
+ @ApiBearerAuth()
+ @ApiTags('Admin')
+ @Controller('admin')
+-@Roles('ADMIN')
++// MUTANT M2: @Roles('ADMIN')
+ export class AdminController {
+   constructor(private readonly adminService: AdminService) {}
+ 

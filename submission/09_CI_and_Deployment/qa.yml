@@ -1,0 +1,103 @@
+name: QA
+
+# Test pipeline proposed by the SDET assessment.
+#   gate          - must be green on every push/PR: lint, types, unit (minus known-defect tests),
+#                   migrate+seed, smoke, oracle, SQL assertions, API black-box (minus known-defect tests)
+#   known-defects - runs every [DEF-xxx] reproduction + UI E2E; reported, gates RELEASE not PRs
+on:
+  push:
+    branches: [main, 'qa/**', 'feat/**', 'fix/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  DATABASE_URL: postgresql://finpilot:finpilot@localhost:5432/finpilot
+  JWT_SECRET: ci-only-${{ github.run_id }}-not-a-real-secret
+  API_URL: http://localhost:3001
+  CORS_ORIGIN: http://localhost:3000
+  NODE_ENV: test
+  GATE_PATTERN: '^(?!.*\[DEF).*$'
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: finpilot, POSTGRES_PASSWORD: finpilot, POSTGRES_DB: finpilot }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U finpilot" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 11.10.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: 'pnpm' }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @finpilot/shared build
+      - run: pnpm lint
+      - run: pnpm type-check
+      - name: Unit tests (gate = all except known-defect reproductions)
+        run: |
+          pnpm --fail-if-no-match --filter api exec vitest run -t "$GATE_PATTERN" --reporter=default --reporter=junit --outputFile.junit=../../qa/reports/api-unit-junit.xml
+          pnpm --fail-if-no-match --filter @finpilot/web exec vitest run -t "$GATE_PATTERN" --reporter=default --reporter=junit --outputFile.junit=../../qa/reports/web-unit-junit.xml
+      - name: Migrate and seed
+        run: pnpm db:migrate && pnpm db:seed
+      - name: Existing API e2e suite (was never run in ci.yml)
+        run: pnpm --fail-if-no-match --filter api test:e2e
+      - name: Start API
+        run: |
+          pnpm --fail-if-no-match --filter api build
+          (cd apps/api && nohup node dist/main > ../../qa/reports/api.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf localhost:3001/api/v1/health && break; sleep 1; done
+      - name: Smoke
+        run: |
+          curl -sf localhost:3001/api/v1/health
+          curl -sf -X POST localhost:3001/api/v1/auth/login -H 'content-type: application/json' \
+            -d '{"email":"viewer@finpilot.test","password":"Viewer#2026"}' > /dev/null
+      - name: Finance oracle fixture
+        run: python3 qa/oracle/oracle.py fixture > qa/reports/oracle-fixture.json
+      - name: SQL assertions SQL-01..26 (fail on any violation; [DEF-xxx] checks reported, not gating)
+        run: set -o pipefail; bash qa/scripts/run-sql.sh --gate | tee qa/reports/sql-assertions.txt   # pipefail: tee must not hide a failure
+      - name: API black-box (gate subset)
+        run: pnpm --fail-if-no-match --filter @finpilot/qa exec vitest run -t "$GATE_PATTERN"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: gate-reports, path: qa/reports, retention-days: 30 }
+
+  known-defects:
+    needs: gate
+    runs-on: ubuntu-latest
+    continue-on-error: true            # tracked, not PR-blocking; release checklist requires green
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: finpilot, POSTGRES_PASSWORD: finpilot, POSTGRES_DB: finpilot }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U finpilot" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 11.10.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: 'pnpm' }
+      - run: pnpm install --frozen-lockfile && pnpm --filter @finpilot/shared build
+      - run: pnpm db:migrate && pnpm db:seed
+      - name: Start API and web
+        run: |
+          pnpm --fail-if-no-match --filter api build
+          (cd apps/api && nohup node dist/main > ../../qa/reports/api.log 2>&1 &)
+          (cd apps/web && nohup npx next dev -p 3000 > ../../qa/reports/web.log 2>&1 &)
+          for i in $(seq 1 90); do curl -sf localhost:3000/login > /dev/null && break; sleep 2; done
+      - name: Full API suite incl. defect reproductions
+        run: pnpm --fail-if-no-match --filter @finpilot/qa test:api
+      - name: UI E2E (Playwright)
+        run: |
+          pnpm --fail-if-no-match --filter @finpilot/qa exec playwright install --with-deps chromium
+          pnpm --fail-if-no-match --filter @finpilot/qa reset-db && pnpm --fail-if-no-match --filter @finpilot/qa test:ui
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: known-defect-reports, path: qa/reports, retention-days: 30 }

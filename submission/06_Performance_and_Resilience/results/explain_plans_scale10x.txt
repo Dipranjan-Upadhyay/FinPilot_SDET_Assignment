@@ -1,0 +1,449 @@
+# explain_plans.sh  2026-12-08T04:37:45Z  customer=C0020
+ PostgreSQL 16.16, compiled by Visual C++ build 1944, 64-bit
+ customers | accounts | holdings | transactions 
+-----------+----------+----------+--------------
+       120 |      167 |      982 |        45520
+(1 row)
+
+
+================ Q1 ================
+SELECT account_id, customer_id, account_type, provider, account_status, base_currency, instrument_id, symbol,
+       instrument_name, asset_class, sector, risk_band, last_price, price_as_of, quantity, avg_cost, snapshot_date,
+       market_value, cost_basis, unrealised_pnl, unrealised_pnl_pct
+  FROM v_portfolio_positions WHERE customer_id = 'C0020' ORDER BY account_id ASC, market_value DESC
+ warmup_rows 
+-------------
+          21
+(1 row)
+
+---- Q1 run 1
+                                                                  QUERY PLAN                                                                  
+----------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=30.72..30.77 rows=18 width=259) (actual time=0.197..0.198 rows=21 loops=1)
+   Sort Key: h.account_id, (round((h.quantity * i.last_price), 2)) DESC
+   Sort Method: quicksort  Memory: 28kB
+   Buffers: shared hit=54
+   ->  Nested Loop  (cost=5.27..30.35 rows=18 width=259) (actual time=0.047..0.173 rows=21 loops=1)
+         Buffers: shared hit=54
+         ->  Hash Join  (cost=5.12..26.59 rows=18 width=74) (actual time=0.037..0.128 rows=21 loops=1)
+               Hash Cond: (h.account_id = a.account_id)
+               Buffers: shared hit=12
+               ->  Seq Scan on holdings_snapshot h  (cost=0.00..18.82 rows=982 width=29) (actual time=0.005..0.058 rows=982 loops=1)
+                     Buffers: shared hit=9
+               ->  Hash  (cost=5.09..5.09 rows=3 width=52) (actual time=0.017..0.017 rows=3 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=3
+                     ->  Seq Scan on accounts a  (cost=0.00..5.09 rows=3 width=52) (actual time=0.005..0.014 rows=3 loops=1)
+                           Filter: (customer_id = 'C0020'::text)
+                           Rows Removed by Filter: 164
+                           Buffers: shared hit=3
+         ->  Index Scan using instruments_pkey on instruments i  (cost=0.14..0.18 rows=1 width=63) (actual time=0.001..0.001 rows=1 loops=21)
+               Index Cond: (instrument_id = h.instrument_id)
+               Buffers: shared hit=42
+ Planning:
+   Buffers: shared hit=54
+ Planning Time: 0.315 ms
+ Execution Time: 0.224 ms
+(25 rows)
+
+---- Q1 run 2
+                                                                  QUERY PLAN                                                                  
+----------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=30.72..30.77 rows=18 width=259) (actual time=0.172..0.173 rows=21 loops=1)
+   Sort Key: h.account_id, (round((h.quantity * i.last_price), 2)) DESC
+   Sort Method: quicksort  Memory: 28kB
+   Buffers: shared hit=54
+   ->  Nested Loop  (cost=5.27..30.35 rows=18 width=259) (actual time=0.041..0.150 rows=21 loops=1)
+         Buffers: shared hit=54
+         ->  Hash Join  (cost=5.12..26.59 rows=18 width=74) (actual time=0.034..0.109 rows=21 loops=1)
+               Hash Cond: (h.account_id = a.account_id)
+               Buffers: shared hit=12
+               ->  Seq Scan on holdings_snapshot h  (cost=0.00..18.82 rows=982 width=29) (actual time=0.004..0.041 rows=982 loops=1)
+                     Buffers: shared hit=9
+               ->  Hash  (cost=5.09..5.09 rows=3 width=52) (actual time=0.015..0.015 rows=3 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=3
+                     ->  Seq Scan on accounts a  (cost=0.00..5.09 rows=3 width=52) (actual time=0.004..0.013 rows=3 loops=1)
+                           Filter: (customer_id = 'C0020'::text)
+                           Rows Removed by Filter: 164
+                           Buffers: shared hit=3
+         ->  Index Scan using instruments_pkey on instruments i  (cost=0.14..0.18 rows=1 width=63) (actual time=0.001..0.001 rows=1 loops=21)
+               Index Cond: (instrument_id = h.instrument_id)
+               Buffers: shared hit=42
+ Planning:
+   Buffers: shared hit=14
+ Planning Time: 0.202 ms
+ Execution Time: 0.195 ms
+(25 rows)
+
+---- Q1 run 3
+                                                                  QUERY PLAN                                                                  
+----------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=30.72..30.77 rows=18 width=259) (actual time=0.162..0.163 rows=21 loops=1)
+   Sort Key: h.account_id, (round((h.quantity * i.last_price), 2)) DESC
+   Sort Method: quicksort  Memory: 28kB
+   Buffers: shared hit=54
+   ->  Nested Loop  (cost=5.27..30.35 rows=18 width=259) (actual time=0.035..0.141 rows=21 loops=1)
+         Buffers: shared hit=54
+         ->  Hash Join  (cost=5.12..26.59 rows=18 width=74) (actual time=0.030..0.103 rows=21 loops=1)
+               Hash Cond: (h.account_id = a.account_id)
+               Buffers: shared hit=12
+               ->  Seq Scan on holdings_snapshot h  (cost=0.00..18.82 rows=982 width=29) (actual time=0.004..0.039 rows=982 loops=1)
+                     Buffers: shared hit=9
+               ->  Hash  (cost=5.09..5.09 rows=3 width=52) (actual time=0.014..0.014 rows=3 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=3
+                     ->  Seq Scan on accounts a  (cost=0.00..5.09 rows=3 width=52) (actual time=0.004..0.012 rows=3 loops=1)
+                           Filter: (customer_id = 'C0020'::text)
+                           Rows Removed by Filter: 164
+                           Buffers: shared hit=3
+         ->  Index Scan using instruments_pkey on instruments i  (cost=0.14..0.18 rows=1 width=63) (actual time=0.001..0.001 rows=1 loops=21)
+               Index Cond: (instrument_id = h.instrument_id)
+               Buffers: shared hit=42
+ Planning:
+   Buffers: shared hit=14
+ Planning Time: 0.187 ms
+ Execution Time: 0.179 ms
+(25 rows)
+
+
+================ Q2 ================
+SELECT c.customer_id, c.full_name, c.email, c.segment, c.kyc_status,
+       coalesce(acc.sub_account_count, 0) AS account_count, coalesce(p.sub_aum, 0) AS aum, rp.risk_level
+  FROM customers c
+  LEFT JOIN (SELECT customer_id AS sub_customer_id, round(coalesce(sum(market_value), 0), 2) AS sub_aum
+               FROM v_portfolio_positions GROUP BY customer_id) p ON c.customer_id = p.sub_customer_id
+  LEFT JOIN (SELECT customer_id, count(*)::int AS sub_account_count FROM accounts GROUP BY customer_id) acc
+         ON c.customer_id = acc.customer_id
+  LEFT JOIN risk_profiles rp ON c.customer_id = rp.customer_id
+ ORDER BY coalesce(p.sub_aum, 0) DESC, c.customer_id ASC LIMIT 20 OFFSET 0
+ warmup_rows 
+-------------
+          20
+(1 row)
+
+---- Q2 run 1
+                                                                                  QUERY PLAN                                                                                   
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=71.83..71.88 rows=20 width=104) (actual time=0.930..0.934 rows=20 loops=1)
+   Buffers: shared hit=22
+   ->  Sort  (cost=71.83..72.13 rows=120 width=104) (actual time=0.929..0.932 rows=20 loops=1)
+         Sort Key: (COALESCE(p.sub_aum, '0'::numeric)) DESC, c.customer_id
+         Sort Method: top-N heapsort  Memory: 29kB
+         Buffers: shared hit=22
+         ->  Hash Left Join  (cost=63.46..68.64 rows=120 width=104) (actual time=0.822..0.887 rows=120 loops=1)
+               Hash Cond: (c.customer_id = rp.customer_id)
+               Buffers: shared hit=22
+               ->  Hash Left Join  (cost=58.76..63.61 rows=120 width=95) (actual time=0.794..0.839 rows=120 loops=1)
+                     Hash Cond: (c.customer_id = acc.customer_id)
+                     Buffers: shared hit=20
+                     ->  Hash Left Join  (cost=49.05..53.58 rows=120 width=91) (actual time=0.726..0.755 rows=120 loops=1)
+                           Hash Cond: (c.customer_id = p.sub_customer_id)
+                           Buffers: shared hit=17
+                           ->  Seq Scan on customers c  (cost=0.00..4.20 rows=120 width=59) (actual time=0.006..0.012 rows=120 loops=1)
+                                 Buffers: shared hit=3
+                           ->  Hash  (cost=47.55..47.55 rows=120 width=38) (actual time=0.714..0.715 rows=113 loops=1)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 14kB
+                                 Buffers: shared hit=14
+                                 ->  Subquery Scan on p  (cost=44.55..47.55 rows=120 width=38) (actual time=0.676..0.703 rows=113 loops=1)
+                                       Buffers: shared hit=14
+                                       ->  HashAggregate  (cost=44.55..46.35 rows=120 width=38) (actual time=0.676..0.699 rows=113 loops=1)
+                                             Group Key: a.customer_id
+                                             Batches: 1  Memory Usage: 96kB
+                                             Buffers: shared hit=14
+                                             ->  Hash Join  (cost=10.56..34.73 rows=982 width=19) (actual time=0.062..0.388 rows=982 loops=1)
+                                                   Hash Cond: (h.instrument_id = i.instrument_id)
+                                                   Buffers: shared hit=14
+                                                   ->  Hash Join  (cost=6.76..28.22 rows=982 width=18) (actual time=0.037..0.236 rows=982 loops=1)
+                                                         Hash Cond: (h.account_id = a.account_id)
+                                                         Buffers: shared hit=12
+                                                         ->  Seq Scan on holdings_snapshot h  (cost=0.00..18.82 rows=982 width=19) (actual time=0.004..0.048 rows=982 loops=1)
+                                                               Buffers: shared hit=9
+                                                         ->  Hash  (cost=4.67..4.67 rows=167 width=13) (actual time=0.027..0.027 rows=167 loops=1)
+                                                               Buckets: 1024  Batches: 1  Memory Usage: 16kB
+                                                               Buffers: shared hit=3
+                                                               ->  Seq Scan on accounts a  (cost=0.00..4.67 rows=167 width=13) (actual time=0.003..0.013 rows=167 loops=1)
+                                                                     Buffers: shared hit=3
+                                                   ->  Hash  (cost=2.80..2.80 rows=80 width=13) (actual time=0.019..0.020 rows=80 loops=1)
+                                                         Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                                                         Buffers: shared hit=2
+                                                         ->  Seq Scan on instruments i  (cost=0.00..2.80 rows=80 width=13) (actual time=0.004..0.010 rows=80 loops=1)
+                                                               Buffers: shared hit=2
+                     ->  Hash  (cost=8.21..8.21 rows=120 width=10) (actual time=0.059..0.059 rows=120 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 13kB
+                           Buffers: shared hit=3
+                           ->  Subquery Scan on acc  (cost=5.51..8.21 rows=120 width=10) (actual time=0.031..0.048 rows=120 loops=1)
+                                 Buffers: shared hit=3
+                                 ->  HashAggregate  (cost=5.51..7.01 rows=120 width=10) (actual time=0.031..0.040 rows=120 loops=1)
+                                       Group Key: accounts.customer_id
+                                       Batches: 1  Memory Usage: 40kB
+                                       Buffers: shared hit=3
+                                       ->  Seq Scan on accounts  (cost=0.00..4.67 rows=167 width=6) (actual time=0.003..0.009 rows=167 loops=1)
+                                             Buffers: shared hit=3
+               ->  Hash  (cost=3.20..3.20 rows=120 width=15) (actual time=0.023..0.023 rows=120 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 14kB
+                     Buffers: shared hit=2
+                     ->  Seq Scan on risk_profiles rp  (cost=0.00..3.20 rows=120 width=15) (actual time=0.003..0.010 rows=120 loops=1)
+                           Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=42
+ Planning Time: 0.614 ms
+ Execution Time: 1.007 ms
+(64 rows)
+
+---- Q2 run 2
+                                                                                  QUERY PLAN                                                                                   
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=71.83..71.88 rows=20 width=104) (actual time=0.874..0.877 rows=20 loops=1)
+   Buffers: shared hit=22
+   ->  Sort  (cost=71.83..72.13 rows=120 width=104) (actual time=0.873..0.876 rows=20 loops=1)
+         Sort Key: (COALESCE(p.sub_aum, '0'::numeric)) DESC, c.customer_id
+         Sort Method: top-N heapsort  Memory: 29kB
+         Buffers: shared hit=22
+         ->  Hash Left Join  (cost=63.46..68.64 rows=120 width=104) (actual time=0.769..0.832 rows=120 loops=1)
+               Hash Cond: (c.customer_id = rp.customer_id)
+               Buffers: shared hit=22
+               ->  Hash Left Join  (cost=58.76..63.61 rows=120 width=95) (actual time=0.741..0.787 rows=120 loops=1)
+                     Hash Cond: (c.customer_id = acc.customer_id)
+                     Buffers: shared hit=20
+                     ->  Hash Left Join  (cost=49.05..53.58 rows=120 width=91) (actual time=0.680..0.709 rows=120 loops=1)
+                           Hash Cond: (c.customer_id = p.sub_customer_id)
+                           Buffers: shared hit=17
+                           ->  Seq Scan on customers c  (cost=0.00..4.20 rows=120 width=59) (actual time=0.007..0.013 rows=120 loops=1)
+                                 Buffers: shared hit=3
+                           ->  Hash  (cost=47.55..47.55 rows=120 width=38) (actual time=0.669..0.669 rows=113 loops=1)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 14kB
+                                 Buffers: shared hit=14
+                                 ->  Subquery Scan on p  (cost=44.55..47.55 rows=120 width=38) (actual time=0.630..0.657 rows=113 loops=1)
+                                       Buffers: shared hit=14
+                                       ->  HashAggregate  (cost=44.55..46.35 rows=120 width=38) (actual time=0.630..0.651 rows=113 loops=1)
+                                             Group Key: a.customer_id
+                                             Batches: 1  Memory Usage: 96kB
+                                             Buffers: shared hit=14
+                                             ->  Hash Join  (cost=10.56..34.73 rows=982 width=19) (actual time=0.059..0.370 rows=982 loops=1)
+                                                   Hash Cond: (h.instrument_id = i.instrument_id)
+                                                   Buffers: shared hit=14
+                                                   ->  Hash Join  (cost=6.76..28.22 rows=982 width=18) (actual time=0.036..0.223 rows=982 loops=1)
+                                                         Hash Cond: (h.account_id = a.account_id)
+                                                         Buffers: shared hit=12
+                                                         ->  Seq Scan on holdings_snapshot h  (cost=0.00..18.82 rows=982 width=19) (actual time=0.005..0.048 rows=982 loops=1)
+                                                               Buffers: shared hit=9
+                                                         ->  Hash  (cost=4.67..4.67 rows=167 width=13) (actual time=0.026..0.026 rows=167 loops=1)
+                                                               Buckets: 1024  Batches: 1  Memory Usage: 16kB
+                                                               Buffers: shared hit=3
+                                                               ->  Seq Scan on accounts a  (cost=0.00..4.67 rows=167 width=13) (actual time=0.003..0.013 rows=167 loops=1)
+                                                                     Buffers: shared hit=3
+                                                   ->  Hash  (cost=2.80..2.80 rows=80 width=13) (actual time=0.020..0.020 rows=80 loops=1)
+                                                         Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                                                         Buffers: shared hit=2
+                                                         ->  Seq Scan on instruments i  (cost=0.00..2.80 rows=80 width=13) (actual time=0.004..0.011 rows=80 loops=1)
+                                                               Buffers: shared hit=2
+                     ->  Hash  (cost=8.21..8.21 rows=120 width=10) (actual time=0.058..0.058 rows=120 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 13kB
+                           Buffers: shared hit=3
+                           ->  Subquery Scan on acc  (cost=5.51..8.21 rows=120 width=10) (actual time=0.031..0.047 rows=120 loops=1)
+                                 Buffers: shared hit=3
+                                 ->  HashAggregate  (cost=5.51..7.01 rows=120 width=10) (actual time=0.031..0.041 rows=120 loops=1)
+                                       Group Key: accounts.customer_id
+                                       Batches: 1  Memory Usage: 40kB
+                                       Buffers: shared hit=3
+                                       ->  Seq Scan on accounts  (cost=0.00..4.67 rows=167 width=6) (actual time=0.002..0.007 rows=167 loops=1)
+                                             Buffers: shared hit=3
+               ->  Hash  (cost=3.20..3.20 rows=120 width=15) (actual time=0.022..0.023 rows=120 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 14kB
+                     Buffers: shared hit=2
+                     ->  Seq Scan on risk_profiles rp  (cost=0.00..3.20 rows=120 width=15) (actual time=0.004..0.011 rows=120 loops=1)
+                           Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=22
+ Planning Time: 0.569 ms
+ Execution Time: 0.963 ms
+(64 rows)
+
+---- Q2 run 3
+                                                                                  QUERY PLAN                                                                                   
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=71.83..71.88 rows=20 width=104) (actual time=0.869..0.873 rows=20 loops=1)
+   Buffers: shared hit=22
+   ->  Sort  (cost=71.83..72.13 rows=120 width=104) (actual time=0.869..0.871 rows=20 loops=1)
+         Sort Key: (COALESCE(p.sub_aum, '0'::numeric)) DESC, c.customer_id
+         Sort Method: top-N heapsort  Memory: 29kB
+         Buffers: shared hit=22
+         ->  Hash Left Join  (cost=63.46..68.64 rows=120 width=104) (actual time=0.769..0.830 rows=120 loops=1)
+               Hash Cond: (c.customer_id = rp.customer_id)
+               Buffers: shared hit=22
+               ->  Hash Left Join  (cost=58.76..63.61 rows=120 width=95) (actual time=0.742..0.785 rows=120 loops=1)
+                     Hash Cond: (c.customer_id = acc.customer_id)
+                     Buffers: shared hit=20
+                     ->  Hash Left Join  (cost=49.05..53.58 rows=120 width=91) (actual time=0.682..0.709 rows=120 loops=1)
+                           Hash Cond: (c.customer_id = p.sub_customer_id)
+                           Buffers: shared hit=17
+                           ->  Seq Scan on customers c  (cost=0.00..4.20 rows=120 width=59) (actual time=0.005..0.010 rows=120 loops=1)
+                                 Buffers: shared hit=3
+                           ->  Hash  (cost=47.55..47.55 rows=120 width=38) (actual time=0.675..0.676 rows=113 loops=1)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 14kB
+                                 Buffers: shared hit=14
+                                 ->  Subquery Scan on p  (cost=44.55..47.55 rows=120 width=38) (actual time=0.636..0.664 rows=113 loops=1)
+                                       Buffers: shared hit=14
+                                       ->  HashAggregate  (cost=44.55..46.35 rows=120 width=38) (actual time=0.636..0.658 rows=113 loops=1)
+                                             Group Key: a.customer_id
+                                             Batches: 1  Memory Usage: 96kB
+                                             Buffers: shared hit=14
+                                             ->  Hash Join  (cost=10.56..34.73 rows=982 width=19) (actual time=0.050..0.358 rows=982 loops=1)
+                                                   Hash Cond: (h.instrument_id = i.instrument_id)
+                                                   Buffers: shared hit=14
+                                                   ->  Hash Join  (cost=6.76..28.22 rows=982 width=18) (actual time=0.032..0.218 rows=982 loops=1)
+                                                         Hash Cond: (h.account_id = a.account_id)
+                                                         Buffers: shared hit=12
+                                                         ->  Seq Scan on holdings_snapshot h  (cost=0.00..18.82 rows=982 width=19) (actual time=0.003..0.042 rows=982 loops=1)
+                                                               Buffers: shared hit=9
+                                                         ->  Hash  (cost=4.67..4.67 rows=167 width=13) (actual time=0.026..0.027 rows=167 loops=1)
+                                                               Buckets: 1024  Batches: 1  Memory Usage: 16kB
+                                                               Buffers: shared hit=3
+                                                               ->  Seq Scan on accounts a  (cost=0.00..4.67 rows=167 width=13) (actual time=0.002..0.012 rows=167 loops=1)
+                                                                     Buffers: shared hit=3
+                                                   ->  Hash  (cost=2.80..2.80 rows=80 width=13) (actual time=0.017..0.017 rows=80 loops=1)
+                                                         Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                                                         Buffers: shared hit=2
+                                                         ->  Seq Scan on instruments i  (cost=0.00..2.80 rows=80 width=13) (actual time=0.003..0.009 rows=80 loops=1)
+                                                               Buffers: shared hit=2
+                     ->  Hash  (cost=8.21..8.21 rows=120 width=10) (actual time=0.058..0.058 rows=120 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 13kB
+                           Buffers: shared hit=3
+                           ->  Subquery Scan on acc  (cost=5.51..8.21 rows=120 width=10) (actual time=0.032..0.048 rows=120 loops=1)
+                                 Buffers: shared hit=3
+                                 ->  HashAggregate  (cost=5.51..7.01 rows=120 width=10) (actual time=0.032..0.041 rows=120 loops=1)
+                                       Group Key: accounts.customer_id
+                                       Batches: 1  Memory Usage: 40kB
+                                       Buffers: shared hit=3
+                                       ->  Seq Scan on accounts  (cost=0.00..4.67 rows=167 width=6) (actual time=0.003..0.009 rows=167 loops=1)
+                                             Buffers: shared hit=3
+               ->  Hash  (cost=3.20..3.20 rows=120 width=15) (actual time=0.022..0.022 rows=120 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 14kB
+                     Buffers: shared hit=2
+                     ->  Seq Scan on risk_profiles rp  (cost=0.00..3.20 rows=120 width=15) (actual time=0.003..0.010 rows=120 loops=1)
+                           Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=22
+ Planning Time: 0.380 ms
+ Execution Time: 0.935 ms
+(64 rows)
+
+
+================ Q3 ================
+SELECT t.transaction_id, t.account_id, a.account_type, t.instrument_id, i.symbol, t.transaction_type, t.trade_date,
+       t.quantity, t.price, t.amount, t.status, t.is_future
+  FROM transactions t JOIN accounts a ON t.account_id = a.account_id
+  LEFT JOIN instruments i ON t.instrument_id = i.instrument_id
+ WHERE a.customer_id = 'C0020'
+ ORDER BY t.trade_date DESC, t.transaction_id DESC LIMIT 100 OFFSET 0
+ warmup_rows 
+-------------
+         100
+(1 row)
+
+---- Q3 run 1
+                                                                 QUERY PLAN                                                                 
+--------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=1329.17..1329.42 rows=100 width=77) (actual time=4.991..5.003 rows=100 loops=1)
+   Buffers: shared hit=714
+   ->  Sort  (cost=1329.17..1331.22 rows=818 width=77) (actual time=4.990..4.996 rows=100 loops=1)
+         Sort Key: t.trade_date DESC, t.transaction_id DESC
+         Sort Method: top-N heapsort  Memory: 47kB
+         Buffers: shared hit=714
+         ->  Hash Left Join  (cost=8.93..1297.91 rows=818 width=77) (actual time=0.109..4.773 rows=830 loops=1)
+               Hash Cond: (t.instrument_id = i.instrument_id)
+               Buffers: shared hit=714
+               ->  Hash Join  (cost=5.12..1291.85 rows=818 width=71) (actual time=0.088..4.631 rows=830 loops=1)
+                     Hash Cond: (t.account_id = a.account_id)
+                     Buffers: shared hit=712
+                     ->  Seq Scan on transactions t  (cost=0.00..1164.20 rows=45520 width=60) (actual time=0.006..2.052 rows=45520 loops=1)
+                           Buffers: shared hit=709
+                     ->  Hash  (cost=5.09..5.09 rows=3 width=18) (actual time=0.017..0.018 rows=3 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                           Buffers: shared hit=3
+                           ->  Seq Scan on accounts a  (cost=0.00..5.09 rows=3 width=18) (actual time=0.006..0.015 rows=3 loops=1)
+                                 Filter: (customer_id = 'C0020'::text)
+                                 Rows Removed by Filter: 164
+                                 Buffers: shared hit=3
+               ->  Hash  (cost=2.80..2.80 rows=80 width=12) (actual time=0.015..0.016 rows=80 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                     Buffers: shared hit=2
+                     ->  Seq Scan on instruments i  (cost=0.00..2.80 rows=80 width=12) (actual time=0.004..0.008 rows=80 loops=1)
+                           Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=48
+ Planning Time: 0.383 ms
+ Execution Time: 5.032 ms
+(30 rows)
+
+---- Q3 run 2
+                                                                 QUERY PLAN                                                                 
+--------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=1329.17..1329.42 rows=100 width=77) (actual time=4.734..4.743 rows=100 loops=1)
+   Buffers: shared hit=714
+   ->  Sort  (cost=1329.17..1331.22 rows=818 width=77) (actual time=4.733..4.737 rows=100 loops=1)
+         Sort Key: t.trade_date DESC, t.transaction_id DESC
+         Sort Method: top-N heapsort  Memory: 47kB
+         Buffers: shared hit=714
+         ->  Hash Left Join  (cost=8.93..1297.91 rows=818 width=77) (actual time=0.104..4.533 rows=830 loops=1)
+               Hash Cond: (t.instrument_id = i.instrument_id)
+               Buffers: shared hit=714
+               ->  Hash Join  (cost=5.12..1291.85 rows=818 width=71) (actual time=0.085..4.398 rows=830 loops=1)
+                     Hash Cond: (t.account_id = a.account_id)
+                     Buffers: shared hit=712
+                     ->  Seq Scan on transactions t  (cost=0.00..1164.20 rows=45520 width=60) (actual time=0.005..2.031 rows=45520 loops=1)
+                           Buffers: shared hit=709
+                     ->  Hash  (cost=5.09..5.09 rows=3 width=18) (actual time=0.016..0.017 rows=3 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                           Buffers: shared hit=3
+                           ->  Seq Scan on accounts a  (cost=0.00..5.09 rows=3 width=18) (actual time=0.005..0.014 rows=3 loops=1)
+                                 Filter: (customer_id = 'C0020'::text)
+                                 Rows Removed by Filter: 164
+                                 Buffers: shared hit=3
+               ->  Hash  (cost=2.80..2.80 rows=80 width=12) (actual time=0.014..0.015 rows=80 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                     Buffers: shared hit=2
+                     ->  Seq Scan on instruments i  (cost=0.00..2.80 rows=80 width=12) (actual time=0.003..0.007 rows=80 loops=1)
+                           Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=16
+ Planning Time: 0.229 ms
+ Execution Time: 4.765 ms
+(30 rows)
+
+---- Q3 run 3
+                                                                 QUERY PLAN                                                                 
+--------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=1329.17..1329.42 rows=100 width=77) (actual time=4.684..4.692 rows=100 loops=1)
+   Buffers: shared hit=714
+   ->  Sort  (cost=1329.17..1331.22 rows=818 width=77) (actual time=4.683..4.687 rows=100 loops=1)
+         Sort Key: t.trade_date DESC, t.transaction_id DESC
+         Sort Method: top-N heapsort  Memory: 47kB
+         Buffers: shared hit=714
+         ->  Hash Left Join  (cost=8.93..1297.91 rows=818 width=77) (actual time=0.103..4.479 rows=830 loops=1)
+               Hash Cond: (t.instrument_id = i.instrument_id)
+               Buffers: shared hit=714
+               ->  Hash Join  (cost=5.12..1291.85 rows=818 width=71) (actual time=0.083..4.344 rows=830 loops=1)
+                     Hash Cond: (t.account_id = a.account_id)
+                     Buffers: shared hit=712
+                     ->  Seq Scan on transactions t  (cost=0.00..1164.20 rows=45520 width=60) (actual time=0.005..1.988 rows=45520 loops=1)
+                           Buffers: shared hit=709
+                     ->  Hash  (cost=5.09..5.09 rows=3 width=18) (actual time=0.016..0.016 rows=3 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                           Buffers: shared hit=3
+                           ->  Seq Scan on accounts a  (cost=0.00..5.09 rows=3 width=18) (actual time=0.005..0.013 rows=3 loops=1)
+                                 Filter: (customer_id = 'C0020'::text)
+                                 Rows Removed by Filter: 164
+                                 Buffers: shared hit=3
+               ->  Hash  (cost=2.80..2.80 rows=80 width=12) (actual time=0.014..0.014 rows=80 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                     Buffers: shared hit=2
+                     ->  Seq Scan on instruments i  (cost=0.00..2.80 rows=80 width=12) (actual time=0.003..0.007 rows=80 loops=1)
+                           Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=16
+ Planning Time: 0.227 ms
+ Execution Time: 4.715 ms
+(30 rows)
+
